@@ -1,0 +1,227 @@
+// 모든 데이터는 이 기기의 localStorage('nbbang') 에만 저장한다 — 서버 없음
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { immer } from 'zustand/middleware/immer'
+import type { Item, Meeting, Member, Preset, PresetMember, RoundMode, RoundUnit, Schedule } from './types'
+import type { Attendance } from './lib/settle'
+import { uid } from './lib/id'
+
+export interface MeetingInput {
+  name: string
+  description: string
+  startDate: string
+  endDate: string
+  roundUnit: RoundUnit
+  roundMode: RoundMode
+}
+export interface ScheduleInput {
+  title: string
+  datetime: string
+  place: string
+  memo: string
+}
+export interface ItemInput {
+  name: string
+  qty: number
+  amount: number
+  isAlcohol: boolean
+}
+
+interface Data {
+  meetings: Meeting[]
+  presets: Preset[]
+}
+
+export interface Actions {
+  addMeeting(input: MeetingInput, presetId?: string): string
+  updateMeeting(mid: string, patch: Partial<MeetingInput>): void
+  deleteMeeting(mid: string): void
+
+  /** 이름이 같은 멤버는 건너뛴다. 추가된 수를 돌려준다 */
+  addMembers(mid: string, members: PresetMember[]): number
+  updateMember(mid: string, memberId: string, patch: Partial<Pick<Member, 'name' | 'nonDrinker'>>): void
+  deleteMember(mid: string, memberId: string): void
+  setMemberSchedules(mid: string, memberId: string, includedScheduleIds: string[]): void
+
+  addSchedule(mid: string, input: ScheduleInput): string
+  updateSchedule(mid: string, sid: string, patch: Partial<ScheduleInput>): void
+  deleteSchedule(mid: string, sid: string): void
+  setAttendance(mid: string, sid: string, memberId: string, a: Attendance): void
+  setAllAttend(mid: string, sid: string): void
+
+  addItems(mid: string, sid: string, items: ItemInput[]): void
+  updateItem(mid: string, sid: string, itemId: string, patch: Partial<ItemInput>): void
+  deleteItem(mid: string, sid: string, itemId: string): void
+  setItemExcluded(mid: string, sid: string, itemId: string, memberId: string, excluded: boolean): void
+  clearItemExcluded(mid: string, sid: string, itemId: string): void
+
+  addPreset(name: string, members: PresetMember[]): string
+  updatePreset(id: string, name: string, members: PresetMember[]): void
+  deletePreset(id: string): void
+}
+
+const newMember = (name: string, nonDrinker = false): Member => ({
+  id: uid(),
+  name,
+  nonDrinker,
+  excludedScheduleIds: [],
+})
+
+export const useStore = create<Data & Actions>()(
+  persist(
+    immer((set, get) => {
+      const withMeeting = (mid: string, fn: (m: Meeting) => void) =>
+        set((s) => {
+          const m = s.meetings.find((x) => x.id === mid)
+          if (!m) return
+          fn(m)
+          m.updatedAt = Date.now()
+        })
+      const withSchedule = (mid: string, sid: string, fn: (sc: Schedule, m: Meeting) => void) =>
+        withMeeting(mid, (m) => {
+          const sc = m.schedules.find((x) => x.id === sid)
+          if (sc) fn(sc, m)
+        })
+      const withItem = (mid: string, sid: string, itemId: string, fn: (it: Item) => void) =>
+        withSchedule(mid, sid, (sc) => {
+          const it = sc.items.find((x) => x.id === itemId)
+          if (it) fn(it)
+        })
+
+      return {
+        meetings: [],
+        presets: [],
+
+        addMeeting(input, presetId) {
+          const id = uid()
+          const now = Date.now()
+          set((s) => {
+            const preset = presetId ? s.presets.find((p) => p.id === presetId) : undefined
+            s.meetings.push({
+              id,
+              ...input,
+              members: preset ? preset.members.map((pm) => newMember(pm.name, pm.nonDrinker)) : [],
+              schedules: [],
+              createdAt: now,
+              updatedAt: now,
+            })
+          })
+          return id
+        },
+        updateMeeting: (mid, patch) => withMeeting(mid, (m) => void Object.assign(m, patch)),
+        deleteMeeting: (mid) =>
+          set((s) => {
+            s.meetings = s.meetings.filter((m) => m.id !== mid)
+          }),
+
+        addMembers(mid, members) {
+          const before = get().meetings.find((m) => m.id === mid)?.members.length ?? 0
+          withMeeting(mid, (m) => {
+            for (const pm of members) {
+              const name = pm.name.trim()
+              if (!name || m.members.some((x) => x.name === name)) continue
+              m.members.push(newMember(name, pm.nonDrinker))
+            }
+          })
+          return (get().meetings.find((m) => m.id === mid)?.members.length ?? 0) - before
+        },
+        updateMember: (mid, memberId, patch) =>
+          withMeeting(mid, (m) => {
+            const mem = m.members.find((x) => x.id === memberId)
+            if (mem) Object.assign(mem, patch)
+          }),
+        deleteMember: (mid, memberId) =>
+          withMeeting(mid, (m) => {
+            m.members = m.members.filter((x) => x.id !== memberId)
+            for (const sc of m.schedules) {
+              sc.soberMemberIds = sc.soberMemberIds.filter((id) => id !== memberId)
+              for (const it of sc.items) it.excludedMemberIds = it.excludedMemberIds.filter((id) => id !== memberId)
+            }
+          }),
+        setMemberSchedules: (mid, memberId, includedScheduleIds) =>
+          withMeeting(mid, (m) => {
+            const mem = m.members.find((x) => x.id === memberId)
+            if (!mem) return
+            const inc = new Set(includedScheduleIds)
+            mem.excludedScheduleIds = m.schedules.filter((sc) => !inc.has(sc.id)).map((sc) => sc.id)
+          }),
+
+        addSchedule(mid, input) {
+          const id = uid()
+          withMeeting(mid, (m) => {
+            m.schedules.push({ id, ...input, items: [], soberMemberIds: [] })
+          })
+          return id
+        },
+        updateSchedule: (mid, sid, patch) => withSchedule(mid, sid, (sc) => void Object.assign(sc, patch)),
+        deleteSchedule: (mid, sid) =>
+          withMeeting(mid, (m) => {
+            m.schedules = m.schedules.filter((x) => x.id !== sid)
+            for (const mem of m.members) mem.excludedScheduleIds = mem.excludedScheduleIds.filter((id) => id !== sid)
+          }),
+        setAttendance: (mid, sid, memberId, a) =>
+          withSchedule(mid, sid, (sc, m) => {
+            const mem = m.members.find((x) => x.id === memberId)
+            if (!mem) return
+            mem.excludedScheduleIds = mem.excludedScheduleIds.filter((id) => id !== sid)
+            if (a === 'absent') mem.excludedScheduleIds.push(sid)
+            sc.soberMemberIds = sc.soberMemberIds.filter((id) => id !== memberId)
+            if (a === 'sober' && !mem.nonDrinker) sc.soberMemberIds.push(memberId)
+          }),
+        setAllAttend: (mid, sid) =>
+          withMeeting(mid, (m) => {
+            for (const mem of m.members) mem.excludedScheduleIds = mem.excludedScheduleIds.filter((id) => id !== sid)
+          }),
+
+        addItems: (mid, sid, items) =>
+          withSchedule(mid, sid, (sc) => {
+            for (const it of items) sc.items.push({ id: uid(), ...it, excludedMemberIds: [] })
+          }),
+        updateItem: (mid, sid, itemId, patch) => withItem(mid, sid, itemId, (it) => void Object.assign(it, patch)),
+        deleteItem: (mid, sid, itemId) =>
+          withSchedule(mid, sid, (sc) => {
+            sc.items = sc.items.filter((x) => x.id !== itemId)
+          }),
+        setItemExcluded: (mid, sid, itemId, memberId, excluded) =>
+          withItem(mid, sid, itemId, (it) => {
+            it.excludedMemberIds = it.excludedMemberIds.filter((id) => id !== memberId)
+            if (excluded) it.excludedMemberIds.push(memberId)
+          }),
+        clearItemExcluded: (mid, sid, itemId) =>
+          withItem(mid, sid, itemId, (it) => {
+            it.excludedMemberIds = []
+          }),
+
+        addPreset(name, members) {
+          const id = uid()
+          set((s) => {
+            s.presets.push({ id, name, members })
+          })
+          return id
+        },
+        updatePreset: (id, name, members) =>
+          set((s) => {
+            const p = s.presets.find((x) => x.id === id)
+            if (p) {
+              p.name = name
+              p.members = members
+            }
+          }),
+        deletePreset: (id) =>
+          set((s) => {
+            s.presets = s.presets.filter((p) => p.id !== id)
+          }),
+      }
+    }),
+    {
+      name: 'nbbang',
+      version: 1,
+      partialize: (s) => ({ meetings: s.meetings, presets: s.presets }),
+    },
+  ),
+)
+
+/** 액션 함수는 만들어진 뒤 바뀌지 않는다 */
+export const actions: Actions = useStore.getState()
+
+export const useMeeting = (mid: string | undefined) => useStore((s) => s.meetings.find((m) => m.id === mid))

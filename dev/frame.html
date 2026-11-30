@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>frame</title>
+<style>
+  html, body { margin: 0; background: #555; }
+  body { display: flex; justify-content: center; align-items: flex-start; padding: 12px; }
+  iframe { border: 0; background: #fff; box-shadow: 0 0 0 1px #000; }
+</style>
+</head>
+<body>
+<iframe id="f" src="/"></iframe>
+<script>
+  // 개발용: /dev/frame.html?w=360&h=640 — 같은 오리진에서 앱을 지정 크기로 띄운다 (빌드에 포함되지 않음)
+  const q = new URLSearchParams(location.search)
+  const f = document.getElementById('f')
+  f.width = q.get('w') || 360
+  f.height = q.get('h') || 640
+</script>
+</body>
+</html>
