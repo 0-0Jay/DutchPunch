@@ -920,7 +920,7 @@ input[type='checkbox'] {
   align-items: center;
   gap: 2px;
   min-height: calc(56px + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) 8px 0;
+  padding: env(safe-area-inset-top) 4px 0;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -928,13 +928,17 @@ input[type='checkbox'] {
 .select-count {
   flex: 1;
   min-width: 0;
-  padding: 0 4px;
-  font-size: 17px;
+  padding: 0 2px;
+  font-size: 16px;
   font-weight: 800;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .select-bar .btn.sm {
-  padding: 0 10px;
+  flex: none;
+  gap: 4px;
+  padding: 0 6px;
 }
 .sel-check {
   display: inline-grid;

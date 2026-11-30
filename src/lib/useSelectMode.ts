@@ -24,10 +24,14 @@ export function useSelectMode(ids: string[]) {
 
   // 지워진 항목은 빼고, 목록 순서대로
   const selected = picked ? ids.filter((id) => picked.includes(id)) : []
+  const allSelected = isAllSelected(ids, selected)
 
   return {
     selecting,
     selected,
+    allSelected,
+    /** 일부·0개면 전부 선택, 전부면 전부 해제 (선택 모드는 유지) */
+    toggleAll: () => setPicked(toggleAllIds(ids, selected)),
     isSelected: (id: string) => selected.includes(id),
     /** 꾹 누름 — 선택 모드로 들어가며 그 항목을 켠다 */
     start: (id: string) => setPicked((p) => (p ? (p.includes(id) ? p : [...p, id]) : [id])),
@@ -37,3 +41,8 @@ export function useSelectMode(ids: string[]) {
 }
 
 export type SelectMode = ReturnType<typeof useSelectMode>
+
+export const isAllSelected = (ids: string[], selected: string[]) =>
+  ids.length > 0 && ids.every((id) => selected.includes(id))
+
+export const toggleAllIds = (ids: string[], selected: string[]) => (isAllSelected(ids, selected) ? [] : [...ids])

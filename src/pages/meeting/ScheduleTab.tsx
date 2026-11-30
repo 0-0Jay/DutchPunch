@@ -79,7 +79,14 @@ export default function ScheduleTab({ meeting, result }: Props) {
       )}
 
       {sel.selecting && (
-        <SelectBar count={sel.selected.length} onCopy={copySelected} onDelete={deleteSelected} onClose={sel.exit} />
+        <SelectBar
+          count={sel.selected.length}
+          allSelected={sel.allSelected}
+          onToggleAll={sel.toggleAll}
+          onCopy={copySelected}
+          onDelete={deleteSelected}
+          onClose={sel.exit}
+        />
       )}
 
       {adding && (
