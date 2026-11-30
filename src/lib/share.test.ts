@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Meeting } from '../types'
-import { buildKakaoText } from './share'
+import { buildKakaoText, toPublicLink } from './share'
 import { settleMeeting } from './settle'
 
 const meetingOf = (names: string[]): Meeting => ({
@@ -45,5 +45,17 @@ describe('카톡 공유 메시지', () => {
     const shown = text.split('\n').filter((l) => l.startsWith('멤버이름')).length
     expect(text.endsWith(`외 ${20 - shown}명`)).toBe(true)
     expect(shown).toBeGreaterThan(0)
+  })
+})
+
+describe('카톡 공유 링크', () => {
+  it('로컬 개발 주소 링크는 배포 주소로 바꾼다', () => {
+    expect(toPublicLink('http://localhost:5173/#/v/abc')).toBe('https://0-0jay.github.io/DutchPunch/#/v/abc')
+    expect(toPublicLink('http://192.168.0.238:5173/#/v/abc')).toBe('https://0-0jay.github.io/DutchPunch/#/v/abc')
+  })
+
+  it('배포 주소 링크는 그대로 둔다', () => {
+    const link = 'https://0-0jay.github.io/DutchPunch/#/v/abc'
+    expect(toPublicLink(link)).toBe(link)
   })
 })

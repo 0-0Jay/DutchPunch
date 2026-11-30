@@ -3,7 +3,7 @@
 // 어드민 키·REST API 키는 여기에 넣지 않는다.
 import type { Meeting } from '../types'
 import type { MeetingResult } from './settle'
-import { buildKakaoText, isNative } from './share'
+import { buildKakaoText, isNative, toPublicLink } from './share'
 
 const JS_KEY = '148a2dd17abec52f29261eb66d957d25'
 const SDK_SRC = 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js'
@@ -59,6 +59,7 @@ export function shareKakao(meeting: Meeting, result: MeetingResult, link: string
   const K = sdk()
   if (!K || !ready()) return false
   try {
+    link = toPublicLink(link)
     K.Share.sendDefault({
       objectType: 'text',
       text: buildKakaoText(meeting, result),

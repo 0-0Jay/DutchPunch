@@ -10,6 +10,13 @@ export const isNative = Capacitor.isNativePlatform()
 export const PUBLIC_URL = 'https://0-0jay.github.io/DutchPunch/'
 export const shareLinkBase = () => (isNative ? PUBLIC_URL : location.origin + location.pathname)
 
+/** 카카오는 [제품 링크 관리] 에 등록한 웹 도메인(배포 주소)만 받는다 — localhost·내부 IP 링크는 배포 주소로 바꾼다 */
+export function toPublicLink(link: string): string {
+  const pub = new URL(PUBLIC_URL)
+  const u = new URL(link)
+  return u.host === pub.host ? link : PUBLIC_URL + u.hash
+}
+
 const addLink = (lines: string[], link?: string) => {
   if (link) lines.push('', '상세 내역 보기', link)
 }
