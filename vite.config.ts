@@ -11,8 +11,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
-        name: '엔빵',
-        short_name: '엔빵',
+        name: '더치펀치',
+        short_name: '더치펀치',
         lang: 'ko',
         start_url: './',
         scope: './',

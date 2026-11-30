@@ -3,8 +3,10 @@
 import { execSync } from 'node:child_process'
 import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+// 한글·공백이 든 경로도 그대로 쓰도록 fileURLToPath 로 바꾼다
+const root = fileURLToPath(new URL('..', import.meta.url))
 const isWin = process.platform === 'win32'
 
 // Gradle 8.14 는 JDK 21~24 에서 돈다 (Capacitor 8 은 JDK 21 이상 필요)

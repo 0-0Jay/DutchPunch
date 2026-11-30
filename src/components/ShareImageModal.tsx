@@ -34,7 +34,7 @@ export default function ShareImageModal({ meeting, result, onClose }: Props) {
     }
   }, [meeting, result])
 
-  const fileName = `엔빵_${meeting.name}_정산표.png`.replace(/[\\/:*?"<>|\s]+/g, '_')
+  const fileName = `더치펀치_${meeting.name}_정산표.png`.replace(/[\\/:*?"<>|\s]+/g, '_')
   const file = useMemo(() => (blob ? new File([blob], fileName, { type: 'image/png' }) : null), [blob, fileName])
   const sharable = file ? canShareFile(file) : false
 

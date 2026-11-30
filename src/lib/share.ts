@@ -8,7 +8,7 @@ export const isNative = Capacitor.isNativePlatform()
 
 export function buildSummaryText(meeting: Meeting, result: MeetingResult): string {
   const lines = [
-    `[엔빵] ${meeting.name}`,
+    `[더치펀치] ${meeting.name}`,
     fmtDateRange(meeting.startDate, meeting.endDate),
     `총 ${won(result.total)} · ${meeting.members.length}명`,
     '',
@@ -18,7 +18,7 @@ export function buildSummaryText(meeting: Meeting, result: MeetingResult): strin
 }
 
 export function buildDetailText(meeting: Meeting, result: MeetingResult): string {
-  const lines = [`[엔빵] ${meeting.name} 상세`, fmtDateRange(meeting.startDate, meeting.endDate), '']
+  const lines = [`[더치펀치] ${meeting.name} 상세`, fmtDateRange(meeting.startDate, meeting.endDate), '']
   for (const { schedule: s, result: r } of result.rows) {
     const alc = r.alcoholTotal ? ` (주류 ${won(r.alcoholTotal)})` : ''
     lines.push(`▶ ${fmtShort(s.datetime)} ${s.title} ${won(r.total)}${alc}`)

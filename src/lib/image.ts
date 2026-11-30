@@ -196,7 +196,7 @@ export async function renderSettlementPng(meeting: Meeting, result: MeetingResul
   g.textAlign = 'right'
   g.fillStyle = C.faint
   g.font = `600 12px ${FONT}`
-  g.fillText('엔빵', W - M, y0 + tableH + FOOT_H / 2 + 4)
+  g.fillText('더치펀치', W - M, y0 + tableH + FOOT_H / 2 + 4)
 
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('이미지 생성 실패'))), 'image/png'),

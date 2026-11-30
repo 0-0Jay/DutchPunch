@@ -22,7 +22,7 @@ export default function MeetingList() {
       <header className="topbar">
         <div className="brand">
           <Logo size={30} />
-          엔빵
+          더치펀치
         </div>
         <Link to="/presets" className="btn ghost sm">
           <Icon name="users" size={18} />

@@ -1,4 +1,5 @@
 // 모든 데이터는 이 기기의 localStorage('nbbang') 에만 저장한다 — 서버 없음
+// (앱 이름을 더치펀치로 바꿨지만 기존 데이터를 그대로 읽도록 키는 유지)
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { immer } from 'zustand/middleware/immer'
