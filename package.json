@@ -17,6 +17,7 @@
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/share": "^8.0.3",
     "immer": "^11.2.14",
+    "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",

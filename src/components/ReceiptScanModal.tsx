@@ -3,8 +3,8 @@ import Sheet from './Sheet'
 import Icon from './Icon'
 import AmountInput from './AmountInput'
 import type { ItemInput } from '../store'
-import { recognizeReceipt, type OcrProgress } from '../lib/ocr'
-import { parseReceipt } from '../lib/receipt'
+import type { OcrProgress } from '../lib/ocr'
+import { scanReceipt } from '../lib/receiptScan'
 import { signedWon, won } from '../lib/format'
 import { uid } from '../lib/id'
 
@@ -33,21 +33,23 @@ export default function ReceiptScanModal({ file, onClose, onConfirm }: Props) {
     const url = URL.createObjectURL(file)
     setPreview(url)
     let alive = true
-    recognizeReceipt(file, (p) => alive && setProg(p))
-      .then((text) => {
+    const ctl = new AbortController()
+    scanReceipt(file, (p) => alive && setProg(p), ctl.signal)
+      .then(({ parsed, raw: text }) => {
         if (!alive) return
-        const parsed = parseReceipt(text)
         setRaw(text)
         setRows(parsed.items.length ? parsed.items.map((it) => ({ ...it, key: uid() })) : [emptyRow()])
         setReceiptTotal(parsed.receiptTotal ?? 0)
         setPhase('review')
       })
       .catch((err) => {
+        if (!alive) return
         console.error(err)
-        if (alive) setPhase('error')
+        setPhase('error')
       })
     return () => {
       alive = false
+      ctl.abort()
       URL.revokeObjectURL(url)
     }
   }, [file])

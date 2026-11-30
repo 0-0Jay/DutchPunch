@@ -1,0 +1,5 @@
+PaddleOCR models (Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0)
+- det.onnx  : https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx (inference.onnx)
+- rec.onnx  : https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx (inference.onnx)
+- dict.txt  : character_dict of korean_PP-OCRv5_mobile_rec_onnx/inference.yml, one character per line
+Copyright (c) PaddlePaddle Authors. Files are unmodified except dict.txt (extracted).

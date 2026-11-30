@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseReceipt } from './receipt'
+import { mergeKoreanNames, needsKoreanPass, parseReceipt } from './receipt'
 
 describe('영수증 글자 → 품목', () => {
   it('한 줄 형식 (상품명 단가 수량 금액)', () => {
@@ -132,6 +132,45 @@ BH Of & 24:       8.560
       ['양파', 3300],
     ])
     expect(r.receiptTotal).toBe(8560)
+  })
+
+  it('품목명 끝 용량이 숫자로 읽혀도 다음 줄 [코드 단가 수량 금액] 의 금액을 쓴다', () => {
+    const r = parseReceipt(`005 하선정 바로먹기좋은장아찌 1500
+8801007265889      1,380     1      1,380
+006 브로커리
+*232285             1,280     1      1,280`)
+    expect(r.items.map((i) => [i.name, i.amount])).toEqual([
+      ['하선정 바로먹기좋은장아찌', 1380],
+      ['브로커리', 1280],
+    ])
+  })
+
+  it('한·영 인식에서 깨진 한글 이름만 한글 전용 인식 결과로 바꾼다', () => {
+    const base = parseReceipt(`001 『?굿모닝우유 900ML              [2,150]
+*8801104210645      1,350     1      1,350
+002 pm}
+*231973             3.300     1      3.300
+003 PR
+*231913               500     1        500
+CASS 500ml     4,500 2 9,000`)
+    const kor = parseReceipt(`001 『?굿모닝우유 9004ㄴＬ              [2,150]
+*8801104210645      1,350     1      1,350
+002 『?왕파
+*231973             3,300     1      3,300
+003 『무
+*231913               500     1        500
+0^&5565 50007     4,500 2 9,000`)
+    expect(needsKoreanPass(base)).toBe(true)
+    expect(mergeKoreanNames(base, kor).items.map((i) => [i.name, i.amount])).toEqual([
+      ['굿모닝우유 900ML', 1350],
+      ['양파', 3300], // 왕파는 사전 보정으로 양파
+      ['무', 500],
+      ['CASS 500ml(2개)', 9000],
+    ])
+  })
+
+  it('품목명이 모두 한글로 읽혔으면 다시 읽지 않는다', () => {
+    expect(needsKoreanPass(parseReceipt(`삼겹살 15,000 3 45,000\n공기밥 1,000 2 2,000`))).toBe(false)
   })
 
   it('금액이 이상한 줄·숫자 없는 줄은 버린다', () => {

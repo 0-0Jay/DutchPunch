@@ -1,6 +1,7 @@
 // 영수증 OCR 글자 → 품목 목록. 순수 함수라 테스트로 검증한다 (receipt.test.ts)
 import { isAlcoholName } from './alcohol'
 import { withQty } from './format'
+import { correctItemName } from './itemDict'
 
 export interface ParsedItem {
   name: string
@@ -45,6 +46,11 @@ function normalize(line: string): string {
     .filter((t) => t && !/^[^가-힣A-Za-z0-9]+$/.test(t) && t !== 'ㅣ')
     .join(' ')
 }
+
+/** 품목 줄 번호(001)를 글자로 잘못 읽은 토막 — 숫자가 하나 이상 섞이고 0·O·I·이 로만 된 2~4 글자 (O05, 0이) */
+const LINE_NO = /^(?=[\dOoI이]*\d)[\dOoI이]{2,4}$/
+/** 같은 토막이 마트 표시 글자와 붙어 읽힌 것 (O05P하선정 → P하선정) */
+const LINE_NO_GLUED = /^(?=[\dOoI이]*\d)[\dOoI이]{2,4}(?=[A-Z][가-힣])/
 
 /** 바코드·상품코드처럼 보이는 첫 토막 (예: 8801104210645, *231973) */
 const CODE = /^[*+#]?\d{5,}$/
@@ -92,7 +98,8 @@ function pick(nums: number[]): { qty: number; amount: number } | null {
   return { qty: qty > 0 ? qty : 1, amount }
 }
 
-function makeItem(name: string, r: { qty: number; amount: number }): ParsedItem {
+function makeItem(raw: string, r: { qty: number; amount: number }): ParsedItem {
+  const name = correctItemName(raw)
   const discount = DISCOUNT.test(name)
   const amount = discount ? -Math.abs(r.amount) : r.amount
   return { name: withQty(name, r.qty), amount, isAlcohol: !discount && isAlcoholName(name) }
@@ -108,6 +115,12 @@ export function parseReceipt(text: string): ParsedReceipt {
   let ended = false
   const push = (name: string, r: { qty: number; amount: number }) => {
     if (!ended || DISCOUNT.test(name)) items.push(makeItem(name, r))
+  }
+  /** [품목명 숫자 하나] 줄 — 그 숫자가 용량(150g → 1500 처럼 잘못 읽힘)일 수 있어 다음 줄을 보고 정한다 */
+  let held: { name: string; r: { qty: number; amount: number } } | null = null
+  const flush = () => {
+    if (held) push(held.name, held.r)
+    held = null
   }
 
   for (const line of lines) {
@@ -126,14 +139,27 @@ export function parseReceipt(text: string): ParsedReceipt {
     }
     const head = tokens.slice(0, i)
     while (head.length && /^[\d*#+.\-[\]()]+$/.test(head[0])) head.shift() // 앞쪽 상품코드
+    if (head.length > 1 && LINE_NO.test(head[0])) head.shift() // 잘못 읽은 줄 번호 (O05, 0이)
     const name = head
       .join(' ')
+      .replace(LINE_NO_GLUED, '')
       .replace(/^[^가-힣A-Za-z(]+/, '')
       .replace(/^[A-Z](?=[가-힣])/, '') // 마트 영수증의 표시 글자 (P굿모닝우유 → 굿모닝우유)
       .replace(/[\s.,:;·*\-\]]+$/, '')
       .trim()
 
     const rule = TOTAL_RULES.find(([re]) => re.test(compact))
+    if (held) {
+      // 바로 다음 줄이 [코드 단가 수량 금액] 이면 그 금액이 진짜다
+      const r = !rule && (!name || !HAS_WORD.test(name)) && looksLikeItem(nums) ? pick(nums) : null
+      if (r) {
+        push(held.name, r)
+        held = null
+        pendingName = null
+        continue
+      }
+      flush()
+    }
     if (rule) {
       if (nums.length) {
         totals.push({ v: nums[nums.length - 1], p: rule[1] })
@@ -163,10 +189,12 @@ export function parseReceipt(text: string): ParsedReceipt {
       continue
     }
     const r = pick(nums)
-    if (r) push(name, r)
+    if (r && nums.length === 1 && !ended) held = { name, r }
+    else if (r) push(name, r)
     // 끝 숫자가 금액이 아니면(150g → 15089 처럼 잘못 읽힘) 다음 줄 금액을 붙일 품목명으로 둔다
     pendingName = r ? null : name
   }
+  flush()
 
   totals.sort((a, b) => b.p - a.p || b.v - a.v)
   let receiptTotal = totals.length ? totals[0].v : null
@@ -198,4 +226,62 @@ export function parseReceipt(text: string): ParsedReceipt {
     if (diff > 0 && valid(diff)) items.splice(missing[0].at, 0, makeItem(missing[0].name, { qty: 1, amount: diff }))
   }
   return { items, receiptTotal }
+}
+
+// ── 한글 전용 재인식으로 깨진 품목명 고치기 ──
+// 한·영 같이 읽으면 'P왕파' 처럼 영문 표시가 붙은 짧은 한글 이름을 영문(pm})으로 읽는다.
+// 한글 전용으로 읽으면 한글 이름은 잘 읽지만 영문 이름(CASS)은 망가뜨리므로, 깨진 이름만 골라 바꾼다.
+
+const QTY_SUFFIX = /\(\d+개\)$/
+const HANGUL = /[가-힣]/
+const HANGUL_WORD = /^[가-힣]+$/
+const PLACEHOLDER = /^품목 \d+$/
+
+const coreName = (name: string) => name.replace(QTY_SUFFIX, '')
+const isBroken = (it: ParsedItem) => {
+  const core = coreName(it.name)
+  return it.amount > 0 && (PLACEHOLDER.test(core) || !HANGUL.test(core))
+}
+
+/** 한글이 하나도 없는 품목명(또는 이름을 못 읽은 '품목 N')이 있으면 한글 전용으로 다시 읽을 만하다 */
+export function needsKoreanPass(r: ParsedReceipt): boolean {
+  return r.items.some(isBroken)
+}
+
+/** 깨진 이름 a 대신 한글 전용 결과 b 를 쓸지 — 낱말마다 '한글 없음 → 한글만' 일 때만 바꾼다 */
+function betterName(a: string, b: string): string {
+  const ca = coreName(a)
+  const cb = coreName(b)
+  const suffix = a.slice(ca.length)
+  if (PLACEHOLDER.test(cb)) return a
+  if (PLACEHOLDER.test(ca)) return cb.split(' ').some((t) => HANGUL_WORD.test(t)) ? cb + suffix : a
+  const ta = ca.split(' ')
+  const tb = cb.split(' ')
+  if (ta.length === tb.length) {
+    return ta.map((t, k) => (!HANGUL.test(t) && HANGUL_WORD.test(tb[k]) ? tb[k] : t)).join(' ') + suffix
+  }
+  return !HANGUL.test(ca) && tb.every((t) => HANGUL_WORD.test(t)) ? cb + suffix : a
+}
+
+/** 두 인식 결과의 품목을 금액 순서(최장 공통 부분열)로 짝지어, 깨진 이름만 한글 전용 결과로 바꾼다 */
+export function mergeKoreanNames(base: ParsedReceipt, kor: ParsedReceipt): ParsedReceipt {
+  const a = base.items
+  const b = kor.items
+  const L = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      L[i][j] = a[i].amount === b[j].amount ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1])
+  const items = a.map((it) => ({ ...it }))
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    if (a[i].amount === b[j].amount) {
+      if (isBroken(a[i])) {
+        const name = betterName(a[i].name, b[j].name)
+        items[i] = { ...a[i], name, isAlcohol: a[i].isAlcohol || isAlcoholName(name) }
+      }
+      i++
+      j++
+    } else if (L[i + 1][j] >= L[i][j + 1]) i++
+    else j++
+  }
+  return { ...base, items }
 }

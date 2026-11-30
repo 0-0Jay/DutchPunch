@@ -70,25 +70,47 @@ export async function prepareImage(file: Blob): Promise<HTMLCanvasElement> {
 
 type TesseractModule = typeof import('tesseract.js')
 
-export async function recognizeReceipt(file: Blob, onProgress: (p: OcrProgress) => void): Promise<string> {
+export interface OcrResult {
+  text: string
+  /** 한글 전용으로 다시 읽은 글자 — 다시 읽지 않았으면 null */
+  korText: string | null
+}
+
+/**
+ * 한·영으로 읽고, needKorean(글자) 가 참이면 같은 그림을 한글 전용으로 한 번 더 읽는다.
+ * (한·영으로는 'P왕파' 같은 짧은 한글 이름이 영문으로 읽히고, 한글 전용으로는 영문 이름이 망가진다)
+ */
+export async function recognizeReceipt(
+  file: Blob,
+  onProgress: (p: OcrProgress) => void,
+  needKorean: (text: string) => boolean = () => false,
+): Promise<OcrResult> {
   onProgress({ status: '이미지 준비 중', progress: 0 })
   const canvas = await prepareImage(file)
   const mod = (await import('tesseract.js')) as TesseractModule & { default?: TesseractModule }
   const T = typeof mod.createWorker === 'function' ? mod : mod.default!
+  let second = false
   const worker = await T.createWorker(['kor', 'eng'], 1, {
     logger: (m) =>
       onProgress({
-        status: STATUS[m.status] ?? '준비 중',
+        status: second ? '이름 다시 읽는 중' : (STATUS[m.status] ?? '준비 중'),
         progress: m.status === 'recognizing text' ? m.progress : 0,
       }),
   })
-  try {
-    await worker.setParameters({
+  const setup = () =>
+    worker.setParameters({
       tessedit_pageseg_mode: T.PSM.SINGLE_COLUMN,
       preserve_interword_spaces: '1',
     })
+  try {
+    await setup()
     const { data } = await worker.recognize(canvas)
-    return data.text
+    if (!needKorean(data.text)) return { text: data.text, korText: null }
+    second = true
+    await worker.reinitialize('kor')
+    await setup()
+    const kor = await worker.recognize(canvas)
+    return { text: data.text, korText: kor.data.text }
   } finally {
     await worker.terminate()
   }
