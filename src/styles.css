@@ -1,18 +1,18 @@
 /* ---------- 색·크기 토큰 ---------- */
 :root {
-  --bg: #f7f4f0;
-  --bg-blur: rgba(247, 244, 240, 0.88);
+  --bg: #f6f8fb;
+  --bg-blur: rgba(255, 255, 255, 0.9);
   --surface: #ffffff;
-  --surface-2: #f9f6f2;
-  --line: #eee8e0;
-  --line-2: #e2dad0;
-  --text: #1f1b16;
-  --text-2: #6b6259;
-  --text-3: #a0968b;
-  --brand: #f07a2a;
-  --brand-strong: #d9621a;
-  --brand-weak: #fff1e6;
-  --on-brand: #ffffff;
+  --surface-2: #f6f9fc;
+  --line: #e9eef3;
+  --line-2: #dde4ec;
+  --text: #1b2128;
+  --text-2: #5b6672;
+  --text-3: #7d8894;
+  --brand: #8ecdf4;
+  --brand-strong: #1b78b5;
+  --brand-weak: #eaf6fe;
+  --on-brand: #0d3b5c;
   --alc: #7a5af0;
   --alc-weak: #f1edff;
   --sober: #1f9d74;
@@ -23,26 +23,26 @@
   --ok: #1f9d74;
   --ok-weak: #e3f5ee;
   --radius: 16px;
-  --shadow: 0 1px 2px rgba(31, 27, 22, 0.04), 0 6px 18px rgba(31, 27, 22, 0.05);
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 18px rgba(16, 24, 40, 0.05);
   --font: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Malgun Gothic', 'Noto Sans KR',
     system-ui, sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #151311;
-    --bg-blur: rgba(21, 19, 17, 0.88);
-    --surface: #1f1c19;
-    --surface-2: #27231f;
-    --line: #322d28;
-    --line-2: #403933;
-    --text: #f3eee8;
-    --text-2: #b9afa4;
-    --text-3: #81776d;
-    --brand: #ff8a3d;
-    --brand-strong: #ffa064;
-    --brand-weak: #3a2616;
-    --on-brand: #1b120b;
+    --bg: #121519;
+    --bg-blur: rgba(18, 21, 25, 0.88);
+    --surface: #1a1e23;
+    --surface-2: #22272d;
+    --line: #2c323a;
+    --line-2: #39404a;
+    --text: #eef1f4;
+    --text-2: #aab3bd;
+    --text-3: #7f8893;
+    --brand: #7cc4ee;
+    --brand-strong: #9fd6f7;
+    --brand-weak: #15303f;
+    --on-brand: #0b2233;
     --alc: #a990ff;
     --alc-weak: #2c2546;
     --sober: #4cc79c;
@@ -288,7 +288,7 @@ ul {
   color: var(--on-brand);
   font-size: 16px;
   font-weight: 800;
-  box-shadow: 0 8px 22px rgba(240, 122, 42, 0.38);
+  box-shadow: 0 8px 22px rgba(78, 168, 222, 0.35);
 }
 .fab:active {
   transform: scale(0.96);

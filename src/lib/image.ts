@@ -5,16 +5,16 @@ import { fmtDateRange, fmtShort, num, won } from './format'
 
 const FONT = '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",sans-serif'
 const C = {
-  bg: '#FFFBF6',
+  bg: '#F6F8FB',
   card: '#FFFFFF',
-  line: '#EFE9E1',
-  head: '#FFF0E4',
-  zebra: '#FCFAF7',
-  foot: '#FFF6EE',
-  text: '#1F1B16',
-  sub: '#7A7067',
-  faint: '#B5ABA0',
-  brand: '#E06A1B',
+  line: '#E6ECF2',
+  head: '#EAF6FE',
+  zebra: '#F9FBFD',
+  foot: '#F1F8FE',
+  text: '#1B2128',
+  sub: '#5B6672',
+  faint: '#9AA4AF',
+  brand: '#1B78B5',
 }
 
 function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

@@ -3,9 +3,24 @@
 import { deflateSync } from 'node:zlib'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 
-const BG = [0xf0, 0x7a, 0x2a]
-const CREAM = [0xff, 0xf3, 0xe3]
-const SLICE = [0xff, 0xd9, 0xa8]
+const BG = [0xff, 0xff, 0xff]
+
+// 더치펀치 로고: 막대그래프 = 주먹 앞모습 (손가락 4개 = 높이가 다른 세로 막대, 그 아래 가로로 누운 엄지)
+// public/favicon.svg·src/components/Logo.tsx 와 같은 모양
+function inRoundRect(u, v, x, y, w, h, r) {
+  if (u < x || u > x + w || v < y || v > y + h) return false
+  const cx = Math.min(Math.max(u, x + r), x + w - r)
+  const cy = Math.min(Math.max(v, y + r), y + h - r)
+  return (u - cx) ** 2 + (v - cy) ** 2 <= r * r
+}
+// 주먹 앞모습: 위에 손가락 막대 4개(높이가 다른 막대그래프), 아래에 가로 엄지. 모두 알약 모양 [x, y, w, h, 색]
+const SHAPES = [
+  [10.5, 13, 9, 31.5, [0xff, 0x5a, 0x5f]], // 검지 #FF5A5F
+  [22, 10, 11, 34.5, [0xff, 0xb4, 0x00]], // 중지 #FFB400
+  [35.5, 14, 8.5, 30.5, [0x2e, 0xc2, 0x7e]], // 약지 #2EC27E
+  [46.5, 20.5, 7, 22, [0x3d, 0x8b, 0xfd]], // 새끼 #3D8BFD
+  [14, 47, 29, 8, [0x9b, 0x5d, 0xe5]], // 엄지 #9B5DE5
+]
 
 // x, y 는 0~64 좌표계
 function colorAt(x, y, { rounded, circle, transparent, scale }) {
@@ -16,16 +31,11 @@ function colorAt(x, y, { rounded, circle, transparent, scale }) {
     if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) return null
   }
   if (circle && (x - 32) ** 2 + (y - 32) ** 2 > 32 * 32) return null
+  const bg = transparent ? null : BG
   const u = 32 + (x - 32) / scale
   const v = 32 + (y - 32) / scale
-  const dx = u - 30
-  const dy = v - 35
-  const sx = dx - 4.5
-  const sy = dy + 4.5
-  if (sx >= 0 && sy <= 0 && sx * sx + sy * sy <= 19 * 19) return SLICE
-  const topRight = dx >= 0 && dy <= 0
-  if (!topRight && dx * dx + dy * dy <= 19 * 19 && Math.abs(dx) > 1.5 && Math.abs(dy) > 1.5) return CREAM
-  return transparent ? null : BG
+  for (const [sx, sy, sw, sh, color] of SHAPES) if (inRoundRect(u, v, sx, sy, sw, sh, Math.min(sw, sh) / 2)) return color
+  return bg
 }
 
 const CRC = new Uint32Array(256).map((_, n) => {
