@@ -19,13 +19,13 @@ describe('영수증 글자 → 품목', () => {
 받을금액 118,000
 카드 118,000`
     const r = parseReceipt(text)
-    expect(r.items.map((i) => [i.name, i.qty, i.amount, i.isAlcohol])).toEqual([
-      ['삼겹살', 3, 45000, false],
-      ['목살', 2, 32000, false],
-      ['참이슬', 4, 20000, true],
-      ['카 스', 2, 10000, true],
-      ['공기밥', 3, 3000, false],
-      ['된장찌개', 2, 8000, false],
+    expect(r.items.map((i) => [i.name, i.amount, i.isAlcohol])).toEqual([
+      ['삼겹살(3개)', 45000, false],
+      ['목살(2개)', 32000, false],
+      ['참이슬(4개)', 20000, true],
+      ['카 스(2개)', 10000, true],
+      ['공기밥(3개)', 3000, false],
+      ['된장찌개(2개)', 8000, false],
     ])
     expect(r.receiptTotal).toBe(118000)
   })
@@ -41,13 +41,97 @@ describe('영수증 글자 → 품목', () => {
 쿠폰할인 -3,000
 총 합 계 41,000`
     const r = parseReceipt(text)
-    expect(r.items.map((i) => [i.name, i.qty, i.amount, i.isAlcohol])).toEqual([
-      ['생맥주 500cc', 4, 18000, true],
-      ['감자튀김', 1, 12000, false],
-      ['하이볼', 2, 14000, true],
-      ['쿠폰할인', 1, -3000, false],
+    expect(r.items.map((i) => [i.name, i.amount, i.isAlcohol])).toEqual([
+      ['생맥주 500cc(4개)', 18000, true],
+      ['감자튀김', 12000, false],
+      ['하이볼(2개)', 14000, true],
+      ['쿠폰할인', -3000, false],
     ])
     expect(r.receiptTotal).toBe(41000)
+  })
+
+  it('작은 마트 영수증 사진의 실제 인식 결과 (품목명·코드 두 줄, 구분선 잡음)', () => {
+    const text = `주소: ‘30  의정부시
+대표; 최영*
+홈페이지 http://www. nonahyue.comn/
+영수증 미지창시 교환/환불 WO! (308 Lh)
+김갑순    2015-11-03 16:31:53 0002-00085
+상품(코드)       단가 aw    금액
+00] PRY SR 9004         (2.150)
++8801 104210645    1,350   |    1,350
+*231973 ^      3,300   ]    3,300
+003 PR,
++231913          500   ㅣ     500
+004 PRAY |
++231308               |
+005 ?하선정 gr 0) @ Emon 15089
+8801007265889     1,380        1,380
+006 PENS |
+1232285         1.280   1    1.280
+판 매총액;       8,560
+* 받을 굽액:      8.560
+신 용 액|;      8.560
+뿌가세면세물품가액;       7,180
+부 과 AM:        125
+잔 여포인트:     14,198
+함부 :0000 &      매출금액      8.
+S2/No: 75513401 IH 20000007495`
+    const r = parseReceipt(text)
+    expect(r.items.map((i) => i.amount)).toEqual([1350, 3300, 500, 750, 1380, 1280])
+    expect(r.items[1].name).toBe('품목 2')
+    expect(r.items[3].name).toBe('PRAY')
+    expect(r.items[4].name.startsWith('하선정')).toBe(true)
+    expect(r.receiptTotal).toBe(8560)
+  })
+
+  it('합계 줄이 모두 깨져도 끝의 같은 금액 줄들을 합계로 본다', () => {
+    const text = `001 PRILEYFR 00M.         (2,150)
++8801104210645     1.350    |     1,350
+002 Put
+4231973          3,300    ㅣ     3,300
+003 PR ，
++231913          500   ㅣ     500
+004 PRR ，
++231308                 |
+005 『?하선정 gre e018 wor 1508
+8801007265889     +380            1,380
+006 『?쁘로커리 |
+1232285         1.280   1    1.280
+EH Of:       8,560
+o Eau:      8.560
+****1* 슨!용카드 애출전표(고객용) *+#****#`
+    const r = parseReceipt(text)
+    expect(r.items.map((i) => [i.name, i.amount])).toEqual([
+      ['PRILEYFR 00M', 1350],
+      ['Put', 3300],
+      ['PR', 500],
+      ['PRR', 750],
+      ['하선정 gre e018 wor', 1380],
+      ['쁘로커리', 1280],
+    ])
+    expect(r.receiptTotal).toBe(8560)
+  })
+
+  it('끝에 같은 품목이 두 줄 있어도 합계로 오해하지 않는다', () => {
+    const r = parseReceipt(`공기밥 1,000\n삼겹살 45,000\n삼겹살 45,000`)
+    expect(r.items.map((i) => i.amount)).toEqual([1000, 45000, 45000])
+    expect(r.receiptTotal).toBeNull()
+  })
+
+  it('합계 줄 글자가 깨져도 품목으로 넣지 않는다', () => {
+    const text = `001 굿모닝우유 900ML [2,150]
+*880] 104210645     1.350    1     1,350
+002 양파 |,
++231873         3.300    ]     3,300
+BH Of & 24:       8.560
+ 받을 3 WN:      8.560
+우수고객포인트:     40`
+    const r = parseReceipt(text)
+    expect(r.items.map((i) => [i.name, i.amount])).toEqual([
+      ['굿모닝우유 900ML', 1350],
+      ['양파', 3300],
+    ])
+    expect(r.receiptTotal).toBe(8560)
   })
 
   it('금액이 이상한 줄·숫자 없는 줄은 버린다', () => {

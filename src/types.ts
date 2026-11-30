@@ -13,8 +13,7 @@ export interface Member {
 export interface Item {
   id: string
   name: string
-  qty: number
-  /** 품목 금액(수량 포함 합계). 할인은 음수 */
+  /** 품목 금액(합계). 할인은 음수 */
   amount: number
   isAlcohol: boolean
   /** 이 품목을 부담하지 않는 멤버 id (알레르기·안 먹음 등) */
@@ -34,6 +33,9 @@ export interface Schedule {
   soberMemberIds: string[]
 }
 
+/** 메인 목록 카드 색 — 연분홍·연주황·연노랑·연두·하늘·연보라·연회색 */
+export type MeetingColor = 'pink' | 'orange' | 'yellow' | 'green' | 'sky' | 'purple' | 'gray'
+
 export interface Meeting {
   id: string
   name: string
@@ -46,6 +48,8 @@ export interface Meeting {
   schedules: Schedule[]
   roundUnit: RoundUnit
   roundMode: RoundMode
+  /** 메인 목록 카드 색 — 없으면 기본(흰색) */
+  color?: MeetingColor
   createdAt: number
   updatedAt: number
 }

@@ -15,7 +15,6 @@ interface Props {
 
 export default function ItemFormModal({ mid, sid, item, onClose }: Props) {
   const [name, setName] = useState(item?.name ?? '')
-  const [qty, setQty] = useState(String(item?.qty ?? 1))
   const [amount, setAmount] = useState(item?.amount ?? 0)
   const [isAlcohol, setIsAlcohol] = useState(item?.isAlcohol ?? false)
   const [touched, setTouched] = useState(!!item)
@@ -33,7 +32,7 @@ export default function ItemFormModal({ mid, sid, item, onClose }: Props) {
     e.preventDefault()
     const n = name.trim()
     if (!n || !amount) return
-    const data = { name: n, qty: Math.max(1, parseInt(qty, 10) || 1), amount, isAlcohol }
+    const data = { name: n, amount, isAlcohol }
     if (item) actions.updateItem(mid, sid, item.id, data)
     else actions.addItems(mid, sid, [data])
     onClose()
@@ -68,16 +67,10 @@ export default function ItemFormModal({ mid, sid, item, onClose }: Props) {
           <span className="label">품목명</span>
           <input value={name} onChange={(e) => onName(e.target.value)} maxLength={40} autoFocus={!item} />
         </label>
-        <div className="row2 qty-amt">
-          <label className="field">
-            <span className="label">수량</span>
-            <input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} />
-          </label>
-          <label className="field">
-            <span className="label">금액</span>
-            <AmountInput value={amount} onChange={setAmount} allowNegative className="num-input" />
-          </label>
-        </div>
+        <label className="field">
+          <span className="label">금액</span>
+          <AmountInput value={amount} onChange={setAmount} allowNegative className="num-input" />
+        </label>
         <div className="field">
           <span className="label">구분</span>
           <div className="seg wide" role="radiogroup" aria-label="구분">

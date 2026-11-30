@@ -126,10 +126,7 @@ export default function ScheduleDetail() {
             return (
               <li key={it.id} className="card item-row">
                 <button className="ir-main" onClick={() => setItemForm({ item: it })}>
-                  <span className="ir-name">
-                    {it.name}
-                    {it.qty > 1 && <small>×{it.qty}</small>}
-                  </span>
+                  <span className="ir-name">{it.name}</span>
                   <span className={`ir-amt${it.amount < 0 ? ' neg' : ''}`}>{won(it.amount)}</span>
                 </button>
                 <div className="ir-tags">

@@ -51,6 +51,9 @@ export const splitNames = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean)
 
+/** 수량이 2개 이상이면 품목명 뒤에 '(n개)' 를 붙인다 — 영수증 인식·옛 데이터 변환 */
+export const withQty = (name: string, qty: number) => (qty > 1 ? `${name}(${qty}개)` : name)
+
 export const MAX_DATE = '9999-12-31'
 /** 값이 있는데 YYYY-MM-DD 가 아니면 true */
 export const isBadDate = (d: string) => !!d && !/^\d{4}-\d{2}-\d{2}$/.test(d)

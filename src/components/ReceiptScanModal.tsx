@@ -18,7 +18,7 @@ interface Props {
   onConfirm: (items: ItemInput[]) => void
 }
 
-const emptyRow = (): Row => ({ key: uid(), name: '', qty: 1, amount: 0, isAlcohol: false })
+const emptyRow = (): Row => ({ key: uid(), name: '', amount: 0, isAlcohol: false })
 
 export default function ReceiptScanModal({ file, onClose, onConfirm }: Props) {
   const [phase, setPhase] = useState<'ocr' | 'review' | 'error'>('ocr')
@@ -159,14 +159,6 @@ export default function ReceiptScanModal({ file, onClose, onConfirm }: Props) {
                   <Icon name="close" size={16} />
                 </button>
                 <div className="scan-line2">
-                  <span className="x">×</span>
-                  <input
-                    className="scan-qty"
-                    inputMode="numeric"
-                    value={r.qty}
-                    aria-label="수량"
-                    onChange={(e) => upd(r.key, { qty: parseInt(e.target.value.replace(/\D/g, ''), 10) || 1 })}
-                  />
                   <AmountInput
                     className="scan-amt num-input"
                     value={r.amount}

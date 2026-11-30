@@ -1,12 +1,20 @@
 import type { Meeting } from '../types'
 import type { MeetingResult } from './settle'
-import { fmtDateRange, fmtShort, num, won } from './format'
+import { fmtDateRange, won } from './format'
 import { Capacitor } from '@capacitor/core'
 
 /** 안드로이드 앱(Capacitor)으로 실행 중인지 */
 export const isNative = Capacitor.isNativePlatform()
 
-export function buildSummaryText(meeting: Meeting, result: MeetingResult): string {
+/** 상세 내역 링크의 기준 주소 — 안드로이드 앱은 배포 주소, 웹은 지금 열린 주소 */
+export const PUBLIC_URL = 'https://0-0jay.github.io/DutchPunch/'
+export const shareLinkBase = () => (isNative ? PUBLIC_URL : location.origin + location.pathname)
+
+const addLink = (lines: string[], link?: string) => {
+  if (link) lines.push('', '상세 내역 보기', link)
+}
+
+export function buildSummaryText(meeting: Meeting, result: MeetingResult, link?: string): string {
   const lines = [
     `[더치펀치] ${meeting.name}`,
     fmtDateRange(meeting.startDate, meeting.endDate),
@@ -14,23 +22,21 @@ export function buildSummaryText(meeting: Meeting, result: MeetingResult): strin
     '',
   ]
   for (const m of meeting.members) lines.push(`${m.name} ${won(result.memberTotals[m.id] ?? 0)}`)
+  addLink(lines, link)
   return lines.join('\n')
 }
 
-export function buildDetailText(meeting: Meeting, result: MeetingResult): string {
-  const lines = [`[더치펀치] ${meeting.name} 상세`, fmtDateRange(meeting.startDate, meeting.endDate), '']
-  for (const { schedule: s, result: r } of result.rows) {
-    const alc = r.alcoholTotal ? ` (주류 ${won(r.alcoholTotal)})` : ''
-    lines.push(`▶ ${fmtShort(s.datetime)} ${s.title} ${won(r.total)}${alc}`)
-    const parts = r.participants.map((m) => `${m.name} ${num(r.shares[m.id].amount)}`)
-    lines.push(parts.length ? parts.join(' · ') : '-')
-    if (r.unassigned) lines.push(`미배분 ${won(r.unassigned)}`)
-    lines.push('')
+/** 카톡 공유 메시지(텍스트 템플릿 최대 200자) — 넘치면 뒤쪽 멤버를 '외 N명' 으로 줄인다 */
+export function buildKakaoText(meeting: Meeting, result: MeetingResult, max = 200): string {
+  const lines = buildSummaryText(meeting, result).split('\n')
+  const n = meeting.members.length
+  const head = lines.slice(0, lines.length - n)
+  for (let shown = n; shown >= 0; shown--) {
+    const rest = shown < n ? [`외 ${n - shown}명`] : []
+    const out = [...head, ...lines.slice(head.length, head.length + shown), ...rest].join('\n')
+    if (out.length <= max) return out
   }
-  lines.push('[합계]')
-  for (const m of meeting.members) lines.push(`${m.name} ${won(result.memberTotals[m.id] ?? 0)}`)
-  lines.push(`총 ${won(result.total)}`)
-  return lines.join('\n')
+  return head.join('\n').slice(0, max)
 }
 
 export async function copyText(text: string): Promise<boolean> {

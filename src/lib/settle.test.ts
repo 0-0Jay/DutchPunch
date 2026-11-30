@@ -12,7 +12,6 @@ const member = (id: string, extra: Partial<Member> = {}): Member => ({
 const item = (id: string, amount: number, isAlcohol = false, extra: Partial<Item> = {}): Item => ({
   id,
   name: id,
-  qty: 1,
   amount,
   isAlcohol,
   excludedMemberIds: [],

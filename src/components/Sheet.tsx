@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from './Icon'
+import { sheetHistory } from './sheetHistory'
 
 interface Props {
   title: ReactNode
@@ -25,7 +26,10 @@ export default function Sheet({ title, onClose, children, footer, tall }: Props)
       if (e.key === 'Escape') closeRef.current()
     }
     window.addEventListener('keydown', onKey)
+    // 기기 뒤로가기로 이 팝업만 닫히게 기록에 연결
+    const release = sheetHistory.open(() => closeRef.current())
     return () => {
+      release()
       window.removeEventListener('keydown', onKey)
       if (--openCount === 0) document.body.classList.remove('no-scroll')
     }

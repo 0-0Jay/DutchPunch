@@ -65,7 +65,7 @@ export default function MeetingList() {
 function MeetingCard({ meeting, onEdit }: { meeting: Meeting; onEdit: () => void }) {
   const total = useMemo(() => settleMeeting(meeting).total, [meeting])
   return (
-    <li className="card meeting-card">
+    <li className={`card meeting-card${meeting.color ? ` tint-${meeting.color}` : ''}`}>
       <Link to={`/m/${meeting.id}`} className="card-link">
         <span className="mc-date">{fmtDateRange(meeting.startDate, meeting.endDate)}</span>
         <span className="mc-name">{meeting.name}</span>

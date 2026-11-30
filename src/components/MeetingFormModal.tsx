@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import Sheet from './Sheet'
 import Icon from './Icon'
 import { actions, useStore } from '../store'
-import type { Meeting, RoundMode, RoundUnit } from '../types'
+import type { Meeting, MeetingColor, RoundMode, RoundUnit } from '../types'
 import { isBadDate, MAX_DATE, today } from '../lib/format'
 
 const UNITS: RoundUnit[] = [1, 10, 100, 1000]
@@ -10,6 +10,15 @@ const MODES: { v: RoundMode; label: string }[] = [
   { v: 'round', label: '반올림' },
   { v: 'ceil', label: '올림' },
   { v: 'floor', label: '내림' },
+]
+const COLORS: { v: MeetingColor; label: string }[] = [
+  { v: 'pink', label: '연분홍' },
+  { v: 'orange', label: '연주황' },
+  { v: 'yellow', label: '연노랑' },
+  { v: 'green', label: '연두' },
+  { v: 'sky', label: '하늘' },
+  { v: 'purple', label: '연보라' },
+  { v: 'gray', label: '연회색' },
 ]
 
 interface Props {
@@ -28,6 +37,7 @@ export default function MeetingFormModal({ meeting, onClose, onCreated, onDelete
   const [presetId, setPresetId] = useState('')
   const [roundUnit, setRoundUnit] = useState<RoundUnit>(meeting?.roundUnit ?? 100)
   const [roundMode, setRoundMode] = useState<RoundMode>(meeting?.roundMode ?? 'round')
+  const [color, setColor] = useState<MeetingColor | undefined>(meeting?.color)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -41,6 +51,7 @@ export default function MeetingFormModal({ meeting, onClose, onCreated, onDelete
       endDate: endDate && endDate > start ? endDate : '',
       roundUnit,
       roundMode,
+      color,
     }
     if (meeting) {
       actions.updateMeeting(meeting.id, data)
@@ -136,6 +147,25 @@ export default function MeetingFormModal({ meeting, onClose, onCreated, onDelete
               ))}
             </select>
           </label>
+        </div>
+        <div className="field">
+          <span className="label">색상</span>
+          {/* 고른 색을 한 번 더 누르면 기본(흰색)으로 */}
+          <div className="color-pick" role="radiogroup" aria-label="색상">
+            {COLORS.map((c) => (
+              <button
+                key={c.v}
+                type="button"
+                role="radio"
+                aria-checked={color === c.v}
+                aria-label={c.label}
+                className={`tint-${c.v}`}
+                onClick={() => setColor(color === c.v ? undefined : c.v)}
+              >
+                {color === c.v && <Icon name="check" size={22} />}
+              </button>
+            ))}
+          </div>
         </div>
       </form>
     </Sheet>

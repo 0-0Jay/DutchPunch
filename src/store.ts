@@ -3,9 +3,10 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { immer } from 'zustand/middleware/immer'
-import type { Item, Meeting, Member, Preset, PresetMember, RoundMode, RoundUnit, Schedule } from './types'
+import type { Item, Meeting, MeetingColor, Member, Preset, PresetMember, RoundMode, RoundUnit, Schedule } from './types'
 import type { Attendance } from './lib/settle'
 import { uid } from './lib/id'
+import { withQty } from './lib/format'
 
 export interface MeetingInput {
   name: string
@@ -14,6 +15,7 @@ export interface MeetingInput {
   endDate: string
   roundUnit: RoundUnit
   roundMode: RoundMode
+  color?: MeetingColor
 }
 export interface ScheduleInput {
   title: string
@@ -23,7 +25,6 @@ export interface ScheduleInput {
 }
 export interface ItemInput {
   name: string
-  qty: number
   amount: number
   isAlcohol: boolean
 }
@@ -216,8 +217,21 @@ export const useStore = create<Data & Actions>()(
     }),
     {
       name: 'nbbang',
-      version: 1,
+      version: 2,
       partialize: (s) => ({ meetings: s.meetings, presets: s.presets }),
+      // v1 → v2: 품목 수량(qty)을 없앴다. 2개 이상이던 품목은 이름 뒤 '(n개)' 로 남긴다
+      migrate: (persisted, version) => {
+        const s = persisted as Data
+        if (version < 2)
+          for (const m of s.meetings ?? [])
+            for (const sc of m.schedules ?? [])
+              for (const it of sc.items ?? []) {
+                const old = it as Item & { qty?: number }
+                if (old.qty) old.name = withQty(old.name, old.qty)
+                delete old.qty
+              }
+        return s
+      },
     },
   ),
 )

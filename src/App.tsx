@@ -3,6 +3,7 @@ import MeetingList from './pages/MeetingList'
 import PresetPage from './pages/PresetPage'
 import MeetingDetail from './pages/MeetingDetail'
 import ScheduleDetail from './pages/ScheduleDetail'
+import SharedView from './pages/SharedView'
 import { Toaster } from './components/Toast'
 
 export default function App() {
@@ -13,6 +14,7 @@ export default function App() {
         <Route path="/presets" element={<PresetPage />} />
         <Route path="/m/:mid" element={<MeetingDetail />} />
         <Route path="/m/:mid/s/:sid" element={<ScheduleDetail />} />
+        <Route path="/v/:data" element={<SharedView />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Toaster />
