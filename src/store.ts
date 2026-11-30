@@ -7,6 +7,7 @@ import type { Item, Meeting, MeetingColor, Member, Preset, PresetMember, RoundMo
 import type { Attendance } from './lib/settle'
 import { uid } from './lib/id'
 import { withQty } from './lib/format'
+import { cloneMeeting, cloneSchedule } from './lib/duplicate'
 
 export interface MeetingInput {
   name: string
@@ -38,6 +39,9 @@ export interface Actions {
   addMeeting(input: MeetingInput, presetId?: string): string
   updateMeeting(mid: string, patch: Partial<MeetingInput>): void
   deleteMeeting(mid: string): void
+  /** 선택한 모임의 사본을 각 원본 바로 뒤에 만든다. 새 id 들을 돌려준다 */
+  duplicateMeetings(mids: string[]): string[]
+  deleteMeetings(mids: string[]): void
 
   /** 이름이 같은 멤버는 건너뛴다. 추가된 수를 돌려준다 */
   addMembers(mid: string, members: PresetMember[]): number
@@ -48,6 +52,9 @@ export interface Actions {
   addSchedule(mid: string, input: ScheduleInput): string
   updateSchedule(mid: string, sid: string, patch: Partial<ScheduleInput>): void
   deleteSchedule(mid: string, sid: string): void
+  /** 같은 모임 안에 일정 사본을 각 원본 바로 뒤에 만든다. 새 id 들을 돌려준다 */
+  duplicateSchedules(mid: string, sids: string[]): string[]
+  deleteSchedules(mid: string, sids: string[]): void
   setAttendance(mid: string, sid: string, memberId: string, a: Attendance): void
   setAllAttend(mid: string, sid: string): void
 
@@ -111,9 +118,25 @@ export const useStore = create<Data & Actions>()(
           return id
         },
         updateMeeting: (mid, patch) => withMeeting(mid, (m) => void Object.assign(m, patch)),
-        deleteMeeting: (mid) =>
+        deleteMeeting: (mid) => get().deleteMeetings([mid]),
+        duplicateMeetings(mids) {
+          const ids: string[] = []
+          const now = Date.now()
           set((s) => {
-            s.meetings = s.meetings.filter((m) => m.id !== mid)
+            for (const mid of mids) {
+              const i = s.meetings.findIndex((m) => m.id === mid)
+              if (i < 0) continue
+              const copy = cloneMeeting(s.meetings[i], now)
+              s.meetings.splice(i + 1, 0, copy)
+              ids.push(copy.id)
+            }
+          })
+          return ids
+        },
+        deleteMeetings: (mids) =>
+          set((s) => {
+            const del = new Set(mids)
+            s.meetings = s.meetings.filter((m) => !del.has(m.id))
           }),
 
         addMembers(mid, members) {
@@ -156,10 +179,27 @@ export const useStore = create<Data & Actions>()(
           return id
         },
         updateSchedule: (mid, sid, patch) => withSchedule(mid, sid, (sc) => void Object.assign(sc, patch)),
-        deleteSchedule: (mid, sid) =>
+        deleteSchedule: (mid, sid) => get().deleteSchedules(mid, [sid]),
+        duplicateSchedules(mid, sids) {
+          const ids: string[] = []
           withMeeting(mid, (m) => {
-            m.schedules = m.schedules.filter((x) => x.id !== sid)
-            for (const mem of m.members) mem.excludedScheduleIds = mem.excludedScheduleIds.filter((id) => id !== sid)
+            for (const sid of sids) {
+              const i = m.schedules.findIndex((x) => x.id === sid)
+              if (i < 0) continue
+              const copy = cloneSchedule(m.schedules[i])
+              m.schedules.splice(i + 1, 0, copy)
+              // 원본에 불참이던 멤버는 사본에도 불참
+              for (const mem of m.members) if (mem.excludedScheduleIds.includes(sid)) mem.excludedScheduleIds.push(copy.id)
+              ids.push(copy.id)
+            }
+          })
+          return ids
+        },
+        deleteSchedules: (mid, sids) =>
+          withMeeting(mid, (m) => {
+            const del = new Set(sids)
+            m.schedules = m.schedules.filter((x) => !del.has(x.id))
+            for (const mem of m.members) mem.excludedScheduleIds = mem.excludedScheduleIds.filter((id) => !del.has(id))
           }),
         setAttendance: (mid, sid, memberId, a) =>
           withSchedule(mid, sid, (sc, m) => {

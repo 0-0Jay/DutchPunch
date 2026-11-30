@@ -1,0 +1,42 @@
+// 모임·일정 복제 — 원본은 건드리지 않고 새 id 로 깊은 사본을 만든다
+import type { Meeting, Schedule } from '../types'
+import { uid } from './id'
+
+export const copyName = (name: string) => `${name} (사본)`
+
+const remap = (ids: string[], map: Map<string, string>) => ids.map((id) => map.get(id) ?? id)
+
+/** 같은 모임 안에 둘 일정 사본 — 멤버 id 는 그대로, 일정·품목 id 만 새로 */
+export function cloneSchedule(sc: Schedule, newId = uid()): Schedule {
+  return {
+    ...sc,
+    id: newId,
+    title: copyName(sc.title),
+    soberMemberIds: [...sc.soberMemberIds],
+    items: sc.items.map((it) => ({ ...it, id: uid(), excludedMemberIds: [...it.excludedMemberIds] })),
+  }
+}
+
+/** 모임 사본 — 멤버·일정·품목 id 를 모두 새로 만들고, 서로 가리키는 id 를 새 id 로 다시 잇는다 */
+export function cloneMeeting(m: Meeting, now = Date.now()): Meeting {
+  const memberMap = new Map(m.members.map((x) => [x.id, uid()]))
+  const scheduleMap = new Map(m.schedules.map((x) => [x.id, uid()]))
+  return {
+    ...m,
+    id: uid(),
+    name: copyName(m.name),
+    members: m.members.map((x) => ({
+      ...x,
+      id: memberMap.get(x.id)!,
+      excludedScheduleIds: remap(x.excludedScheduleIds, scheduleMap),
+    })),
+    schedules: m.schedules.map((sc) => ({
+      ...sc,
+      id: scheduleMap.get(sc.id)!,
+      soberMemberIds: remap(sc.soberMemberIds, memberMap),
+      items: sc.items.map((it) => ({ ...it, id: uid(), excludedMemberIds: remap(it.excludedMemberIds, memberMap) })),
+    })),
+    createdAt: now,
+    updatedAt: now,
+  }
+}

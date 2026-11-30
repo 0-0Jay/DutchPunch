@@ -902,6 +902,71 @@ input[type='checkbox'] {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- 목록 선택 모드 ---------- */
+.pressable {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.select-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 25;
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: calc(56px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 8px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.select-count {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  font-size: 17px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.select-bar .btn.sm {
+  padding: 0 10px;
+}
+.sel-check {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--line-2);
+  border-radius: 50%;
+  background: var(--surface);
+  color: transparent;
+}
+.selected .sel-check {
+  border-color: var(--brand-strong);
+  background: var(--brand-strong);
+  color: var(--surface);
+}
+.mc-check {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  pointer-events: none;
+}
+.meeting-card.selected,
+.tl-item.selected {
+  border-color: var(--brand-strong);
+  box-shadow: 0 0 0 1px var(--brand-strong);
+}
+.tl-item.selected {
+  background: var(--brand-weak);
+}
+
 /* ---------- 멤버 ---------- */
 .btn-row {
   display: flex;
