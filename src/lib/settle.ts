@@ -109,8 +109,10 @@ export function settleSchedule(meeting: Meeting, s: Schedule): ScheduleResult {
 
 export interface MeetingResult {
   rows: { schedule: Schedule; result: ScheduleResult }[]
-  /** 멤버 id → 최종 금액 (일정별 정산 금액의 합) */
+  /** 멤버 id → 최종 금액 (일정별 정산 금액의 합 + 끝전 정리) */
   memberTotals: Record<string, number>
+  /** 멤버 id → 끝전 정리 금액 (모임 끝에 한 번 더 나눈 +단위/−단위의 합, 없으면 0) */
+  adjust: Record<string, number>
   total: number
   alcoholTotal: number
   collected: number
@@ -128,13 +130,105 @@ export function settleMeeting(meeting: Meeting): MeetingResult {
   let alcoholTotal = 0
   let collected = 0
   let unassigned = 0
+  const exact: Record<string, number> = {}
   for (const { result } of rows) {
     total += result.total
     alcoholTotal += result.alcoholTotal
     collected += result.collected
     unassigned += result.unassigned
-    for (const [id, sh] of Object.entries(result.shares))
+    for (const [id, sh] of Object.entries(result.shares)) {
       memberTotals[id] = (memberTotals[id] ?? 0) + sh.amount
+      exact[id] = (exact[id] ?? 0) + sh.exact
+    }
   }
-  return { rows, memberTotals, total, alcoholTotal, collected, unassigned }
+  const adjust = settleRemainder(meeting, exact, memberTotals, roundTo(total - unassigned, meeting.roundUnit, meeting.roundMode) - collected)
+  for (const [id, v] of Object.entries(adjust)) {
+    memberTotals[id] = (memberTotals[id] ?? 0) + v
+    collected += v
+  }
+  return { rows, memberTotals, adjust, total, alcoholTotal, collected, unassigned }
+}
+
+/**
+ * 끝전 정리 — 일정마다 정산 단위로 맞추며 쌓인 끝전을 모임 끝에 한 번 더 나눈다.
+ * 목표 = 모임 총액(미배분 제외)을 같은 단위·방식으로 맞춘 금액. 목표와 지금 합계의 차이를 단위씩 나누는데,
+ * 모자라면 정확한 금액(반올림 전)보다 가장 덜 낸 사람부터 +단위, 넘치면 가장 더 낸 사람부터 −단위 (같으면 멤버 순서).
+ * 남는 끝전은 단위 미만뿐이고, 그 몫(과 미배분)은 총무 정산에서 총무가 떠안는다.
+ */
+function settleRemainder(
+  meeting: Meeting,
+  exact: Record<string, number>,
+  totals: Record<string, number>,
+  diff: number,
+): Record<string, number> {
+  const unit = meeting.roundUnit
+  const adjust: Record<string, number> = {}
+  for (const m of meeting.members) adjust[m.id] = 0
+  const cands = meeting.members.filter((m) => exact[m.id] !== undefined)
+  let steps = Math.round(diff / unit)
+  const EPS = 1e-7
+  const rest = (id: string) => exact[id] - (totals[id] ?? 0) - adjust[id]
+  while (steps !== 0 && cands.length) {
+    const dir = Math.sign(steps)
+    let best = cands[0].id
+    let bestR = rest(best)
+    for (const c of cands) {
+      const r = rest(c.id)
+      if (dir > 0 ? r > bestR + EPS : r < bestR - EPS) {
+        best = c.id
+        bestR = r
+      }
+    }
+    adjust[best] += dir * unit
+    steps -= dir
+  }
+  return adjust
+}
+
+/** 일정에서 멤버별 낸 돈 — 총무가 아닌 멤버의 결제 기록 합, 총무는 일정 합계에서 그 합을 뺀 나머지 */
+export function schedulePaid(meeting: Meeting, s: Schedule, total: number, treasurerId: string): Record<string, number> {
+  const paid: Record<string, number> = {}
+  let others = 0
+  for (const p of s.payments ?? []) {
+    if (p.memberId === treasurerId || !meeting.members.some((m) => m.id === p.memberId)) continue
+    paid[p.memberId] = (paid[p.memberId] ?? 0) + p.amount
+    others += p.amount
+  }
+  paid[treasurerId] = total - others
+  return paid
+}
+
+export interface PayoffRow {
+  /** 낸 돈 */
+  paid: number
+  /** 총무와 주고받을 돈 — 양수: 총무에게 보냄, 음수: 총무에게서 받음 */
+  send: number
+}
+
+export interface Payoff {
+  treasurerId: string
+  rows: Record<string, PayoffRow>
+}
+
+/**
+ * 총무 정산 — 모든 멤버가 총무하고만 한 번씩 주고받으면 끝나게 한다.
+ * 총무가 아닌 멤버: 보낼 돈 = 부담액(memberTotals) − 낸 돈.
+ * 총무: 다른 멤버 보낼 돈 합의 반대(끝전 차액·미배분은 총무가 떠안는다).
+ * 총무가 없거나 멤버에 없으면 null — 화면은 지금처럼 부담액만 보인다.
+ */
+export function settlePayoff(meeting: Meeting, result: MeetingResult): Payoff | null {
+  const tid = meeting.treasurerId
+  if (!tid || !meeting.members.some((m) => m.id === tid)) return null
+  const rows: Record<string, PayoffRow> = {}
+  for (const m of meeting.members) rows[m.id] = { paid: 0, send: 0 }
+  for (const { schedule, result: r } of result.rows)
+    for (const [id, v] of Object.entries(schedulePaid(meeting, schedule, r.total, tid))) rows[id].paid += v
+  let others = 0
+  for (const m of meeting.members) {
+    if (m.id === tid) continue
+    rows[m.id].send = (result.memberTotals[m.id] ?? 0) - rows[m.id].paid
+    others += rows[m.id].send
+  }
+  rows[tid].send = -others + 0
+  return { treasurerId: tid, rows }
 }

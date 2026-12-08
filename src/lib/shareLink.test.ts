@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Meeting } from '../types'
 import { decodeMeeting, encodeMeeting } from './shareLink'
-import { settleMeeting } from './settle'
+import { settleMeeting, settlePayoff } from './settle'
 
 const meeting: Meeting = {
   id: 'mx',
@@ -110,5 +110,37 @@ describe('정산 상세 공유 링크', () => {
     console.log(`큰 모임 링크 데이터 길이: ${code.length}자`)
     expect(code.length).toBeLessThan(2000)
     expect(totalsByName(await decodeMeeting(code))).toEqual(totalsByName(big))
+  })
+
+  it('총무·결제 기록도 묶었다 풀면 송금 결과가 같다(v2)', async () => {
+    const m: Meeting = {
+      ...meeting,
+      treasurerId: 'a',
+      schedules: meeting.schedules.map((s) =>
+        s.id === 's1'
+          ? { ...s, payments: [{ id: 'q1', memberId: 'b', amount: 30000 }, { id: 'q2', memberId: 'd', amount: 5000 }] }
+          : s,
+      ),
+    }
+    const back = await decodeMeeting(await encodeMeeting(m))
+    expect(back.treasurerId).toBe('m0')
+    const sendsByName = (x: Meeting) => {
+      const p = settlePayoff(x, settleMeeting(x))!
+      return x.members.map((mm) => [mm.name, p.rows[mm.id].paid, p.rows[mm.id].send])
+    }
+    expect(sendsByName(back)).toEqual(sendsByName(m))
+  })
+
+  it('총무도 결제도 없으면 예전(v1) 형식으로 싣고, v1 링크는 계속 열린다', async () => {
+    const back = await decodeMeeting(await encodeMeeting(meeting))
+    expect(back.treasurerId).toBeUndefined()
+    expect(back.schedules.every((s) => s.payments === undefined)).toBe(true)
+    // 예전 앱이 만든 v1(압축 없음) 링크
+    const v1 = [1, '옛 모임', '2026-11-01', '', 100, 'round', [['갑', 0, []], ['을', 1, []]], [['1차', '2026-11-01T19:00', '', [], [['밥', 20000, 0, []]]]]]
+    const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(v1))))
+    const old = await decodeMeeting('j' + b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''))
+    expect(old.name).toBe('옛 모임')
+    expect(settleMeeting(old).memberTotals).toEqual({ m0: 10000, m1: 10000 })
+    expect(settlePayoff(old, settleMeeting(old))).toBeNull()
   })
 })

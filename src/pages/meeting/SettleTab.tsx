@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Meeting } from '../../types'
-import type { MeetingResult } from '../../lib/settle'
+import { settlePayoff, type MeetingResult } from '../../lib/settle'
 import { signedWon, won } from '../../lib/format'
 import { buildSummaryText, canShareText, copyText, shareLinkBase, shareText } from '../../lib/share'
 import { encodeMeeting } from '../../lib/shareLink'
-import { loadKakao, shareKakao } from '../../lib/kakao'
+import { fitsKakaoShare, loadKakao, shareKakao } from '../../lib/kakao'
 import Icon from '../../components/Icon'
 import ShareImageModal from '../../components/ShareImageModal'
 import SettleMatrix from '../../components/SettleMatrix'
+import SettleList from '../../components/SettleList'
 import { toast } from '../../components/Toast'
 
 interface Props {
@@ -42,6 +43,9 @@ export default function SettleTab({ meeting, result }: Props) {
     }
   }, [meeting])
   const roundDiff = result.collected - (result.total - result.unassigned)
+  const kakaoTooBig = !!link && !fitsKakaoShare(meeting, result, link)
+  const payoff = settlePayoff(meeting, result)
+  const treasurer = payoff && meeting.members.find((m) => m.id === payoff.treasurerId)
 
   const copy = async (text: string) => {
     toast((await copyText(text)) ? '복사했습니다' : '복사하지 못했습니다')
@@ -57,19 +61,15 @@ export default function SettleTab({ meeting, result }: Props) {
 
   return (
     <>
-      <ul className="card settle-list">
-        {meeting.members.map((m) => (
-          <li key={m.id}>
-            <span className="sl-name">
-              {m.name}
-              {m.nonDrinker && <em className="tag sober">비음주</em>}
-            </span>
-            <strong>{won(result.memberTotals[m.id] ?? 0)}</strong>
-          </li>
-        ))}
-      </ul>
+      <SettleList meeting={meeting} result={result} payoff={payoff} />
 
       <dl className="card settle-sum">
+        {treasurer && (
+          <div>
+            <dt>총무</dt>
+            <dd>{treasurer.name}</dd>
+          </div>
+        )}
         <div>
           <dt>결제 총액</dt>
           <dd>{won(result.total)}</dd>
@@ -94,7 +94,7 @@ export default function SettleTab({ meeting, result }: Props) {
 
       <div className="share-grid">
         {kakao && (
-          <button className="btn kakao" onClick={shareKa} disabled={!link || !meeting.members.length}>
+          <button className="btn kakao" onClick={shareKa} disabled={!link || !meeting.members.length || kakaoTooBig}>
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="currentColor" d="M12 3.5C6.75 3.5 2.5 6.86 2.5 11c0 2.66 1.76 5 4.4 6.33l-.9 3.3c-.08.3.26.54.52.37l3.94-2.6c.5.06 1.02.1 1.54.1 5.25 0 9.5-3.36 9.5-7.5S17.25 3.5 12 3.5z" />
             </svg>
@@ -116,6 +116,9 @@ export default function SettleTab({ meeting, result }: Props) {
           정산표 이미지
         </button>
       </div>
+      {kakao && kakaoTooBig && (
+        <p className="share-warn">정산 내역이 너무 길어 카카오톡 공유가 불가능합니다. '공유'로 보내 주세요.</p>
+      )}
 
       {result.rows.length > 0 && meeting.members.length > 0 && (
         <>

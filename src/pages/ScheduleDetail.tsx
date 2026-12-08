@@ -12,6 +12,7 @@ import ItemExceptionModal from '../components/ItemExceptionModal'
 import AttendanceModal from '../components/AttendanceModal'
 import PerMemberModal from '../components/PerMemberModal'
 import ReceiptScanModal from '../components/ReceiptScanModal'
+import PaymentModal from '../components/PaymentModal'
 import { toast } from '../components/Toast'
 
 export default function ScheduleDetail() {
@@ -29,9 +30,17 @@ export default function ScheduleDetail() {
   const [excFor, setExcFor] = useState<string | null>(null)
   const [attOpen, setAttOpen] = useState(false)
   const [perOpen, setPerOpen] = useState(false)
+  const [payOpen, setPayOpen] = useState(false)
 
   if (!meeting) return <Navigate to="/" replace />
   if (!schedule || !result) return deleting.current ? null : <Navigate to={`/m/${mid}`} replace />
+
+  const treasurer = meeting.members.find((m) => m.id === meeting.treasurerId)
+  const otherPayers = new Set(
+    (schedule.payments ?? [])
+      .filter((p) => p.amount && p.memberId !== treasurer?.id && meeting.members.some((m) => m.id === p.memberId))
+      .map((p) => p.memberId),
+  ).size
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
@@ -91,6 +100,11 @@ export default function ScheduleDetail() {
             <Icon name="receipt" size={16} />
             인당 금액
           </button>
+          {treasurer && (
+            <button className="btn sm" onClick={() => setPayOpen(true)}>
+              결제 {otherPayers ? `${otherPayers + 1}명` : treasurer.name}
+            </button>
+          )}
         </div>
       </section>
 
@@ -167,6 +181,9 @@ export default function ScheduleDetail() {
         <ItemExceptionModal meeting={meeting} schedule={schedule} itemId={excFor} onClose={() => setExcFor(null)} />
       )}
       {attOpen && <AttendanceModal meeting={meeting} schedule={schedule} onClose={() => setAttOpen(false)} />}
+      {payOpen && (
+        <PaymentModal meeting={meeting} schedule={schedule} total={result.total} onClose={() => setPayOpen(false)} />
+      )}
       {perOpen && <PerMemberModal meeting={meeting} schedule={schedule} onClose={() => setPerOpen(false)} />}
       {scanFile && <ReceiptScanModal file={scanFile} onClose={() => setScanFile(null)} onConfirm={onScanned} />}
     </div>

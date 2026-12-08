@@ -18,6 +18,31 @@ type W = Window & { Kakao?: KakaoSdk }
 
 const sdk = () => (window as W).Kakao
 
+const BUTTON_TITLE = '상세 내역 보기'
+
+/**
+ * 카톡 공유 메시지 크기 — 텍스트 템플릿 {object_type, text, link:{web_url, mobile_web_url}, button_title} 을
+ * JSON 으로 만들어 URL 인코딩한 길이.
+ * 카카오 SDK(2.8.5) 모바일 공유는 서버가 펼친 메시지(링크가 본문·버튼에 여러 번 들어감)에 앱 정보를 붙여
+ * JSON 길이가 10,000자를 넘으면 보내지 않는다. 템플릿에는 링크가 두 번 들어가므로 그 절반쯤인 6,000 을 한도로 둔다.
+ */
+export const KAKAO_SHARE_LIMIT = 6000
+
+export function kakaoShareSize(text: string, link: string): number {
+  const tpl = {
+    object_type: 'text',
+    text,
+    link: { web_url: link, mobile_web_url: link },
+    button_title: BUTTON_TITLE,
+  }
+  return encodeURIComponent(JSON.stringify(tpl)).length
+}
+
+/** 이 모임을 카톡으로 공유할 수 있는 크기인지 (링크는 카카오에 실제로 넘길 배포 주소 기준) */
+export function fitsKakaoShare(meeting: Meeting, result: MeetingResult, link: string): boolean {
+  return kakaoShareSize(buildKakaoText(meeting, result), toPublicLink(link)) <= KAKAO_SHARE_LIMIT
+}
+
 function ready(): boolean {
   try {
     const K = sdk()
@@ -64,7 +89,7 @@ export function shareKakao(meeting: Meeting, result: MeetingResult, link: string
       objectType: 'text',
       text: buildKakaoText(meeting, result),
       link: { mobileWebUrl: link, webUrl: link },
-      buttonTitle: '상세 내역 보기',
+      buttonTitle: BUTTON_TITLE,
     })
     return true
   } catch {

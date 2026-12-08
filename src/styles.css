@@ -1693,3 +1693,69 @@ input[type='checkbox'] {
   font-size: 12px;
   font-weight: 600;
 }
+
+/* ---------- 총무·결제 ---------- */
+.tag.treasurer {
+  background: var(--brand-weak);
+  color: var(--brand-strong);
+}
+.treasurer-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 6px 6px 6px 14px;
+}
+.treasurer-pick .label {
+  flex: none;
+}
+.treasurer-pick select {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+}
+.sl-pay {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.sl-pay small {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 700;
+}
+.matrix .pay-col {
+  border-left: 1px solid var(--line);
+}
+.pay-list {
+  display: grid;
+}
+.pay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 56px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pay-row b {
+  padding-right: 4px;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.pay-name {
+  font-weight: 800;
+}
+.pay-row.edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+}
+.share-warn {
+  margin-top: 8px;
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 700;
+}

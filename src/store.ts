@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { immer } from 'zustand/middleware/immer'
-import type { Item, Meeting, MeetingColor, Member, Preset, PresetMember, RoundMode, RoundUnit, Schedule } from './types'
+import type { Item, Meeting, MeetingColor, Member, Payment, Preset, PresetMember, RoundMode, RoundUnit, Schedule } from './types'
 import type { Attendance } from './lib/settle'
 import { uid } from './lib/id'
 import { withQty } from './lib/format'
@@ -48,6 +48,8 @@ export interface Actions {
   updateMember(mid: string, memberId: string, patch: Partial<Pick<Member, 'name' | 'nonDrinker'>>): void
   deleteMember(mid: string, memberId: string): void
   setMemberSchedules(mid: string, memberId: string, includedScheduleIds: string[]): void
+  /** 총무 지정 — undefined 면 해제 */
+  setTreasurer(mid: string, memberId: string | undefined): void
 
   addSchedule(mid: string, input: ScheduleInput): string
   updateSchedule(mid: string, sid: string, patch: Partial<ScheduleInput>): void
@@ -63,6 +65,10 @@ export interface Actions {
   deleteItem(mid: string, sid: string, itemId: string): void
   setItemExcluded(mid: string, sid: string, itemId: string, memberId: string, excluded: boolean): void
   clearItemExcluded(mid: string, sid: string, itemId: string): void
+
+  addPayment(mid: string, sid: string, memberId: string, amount: number): void
+  updatePayment(mid: string, sid: string, paymentId: string, patch: Partial<Omit<Payment, 'id'>>): void
+  deletePayment(mid: string, sid: string, paymentId: string): void
 
   addPreset(name: string, members: PresetMember[]): string
   updatePreset(id: string, name: string, members: PresetMember[]): void
@@ -158,8 +164,10 @@ export const useStore = create<Data & Actions>()(
         deleteMember: (mid, memberId) =>
           withMeeting(mid, (m) => {
             m.members = m.members.filter((x) => x.id !== memberId)
+            if (m.treasurerId === memberId) delete m.treasurerId
             for (const sc of m.schedules) {
               sc.soberMemberIds = sc.soberMemberIds.filter((id) => id !== memberId)
+              if (sc.payments) sc.payments = sc.payments.filter((p) => p.memberId !== memberId)
               for (const it of sc.items) it.excludedMemberIds = it.excludedMemberIds.filter((id) => id !== memberId)
             }
           }),
@@ -169,6 +177,11 @@ export const useStore = create<Data & Actions>()(
             if (!mem) return
             const inc = new Set(includedScheduleIds)
             mem.excludedScheduleIds = m.schedules.filter((sc) => !inc.has(sc.id)).map((sc) => sc.id)
+          }),
+        setTreasurer: (mid, memberId) =>
+          withMeeting(mid, (m) => {
+            if (memberId && m.members.some((x) => x.id === memberId)) m.treasurerId = memberId
+            else delete m.treasurerId
           }),
 
         addSchedule(mid, input) {
@@ -232,6 +245,21 @@ export const useStore = create<Data & Actions>()(
         clearItemExcluded: (mid, sid, itemId) =>
           withItem(mid, sid, itemId, (it) => {
             it.excludedMemberIds = []
+          }),
+
+        addPayment: (mid, sid, memberId, amount) =>
+          withSchedule(mid, sid, (sc) => {
+            ;(sc.payments ??= []).push({ id: uid(), memberId, amount })
+          }),
+        updatePayment: (mid, sid, paymentId, patch) =>
+          withSchedule(mid, sid, (sc) => {
+            const p = sc.payments?.find((x) => x.id === paymentId)
+            if (p) Object.assign(p, patch)
+          }),
+        deletePayment: (mid, sid, paymentId) =>
+          withSchedule(mid, sid, (sc) => {
+            sc.payments = (sc.payments ?? []).filter((x) => x.id !== paymentId)
+            if (!sc.payments.length) delete sc.payments
           }),
 
         addPreset(name, members) {

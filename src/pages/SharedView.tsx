@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { Meeting } from '../types'
 import { decodeMeeting } from '../lib/shareLink'
-import { attendanceOf, itemPayers, settleMeeting } from '../lib/settle'
+import { attendanceOf, itemPayers, schedulePaid, settleMeeting, settlePayoff } from '../lib/settle'
 import { fmtDateRange, fmtShort, num, signedWon, won } from '../lib/format'
 import Logo from '../components/Logo'
 import { useGoBack } from '../lib/nav'
 import Icon from '../components/Icon'
 import SettleMatrix from '../components/SettleMatrix'
 import PerMemberTable from '../components/PerMemberTable'
+import SettleList from '../components/SettleList'
 
 /** 공유 링크로 여는 읽기 전용 정산 상세 내역 (#/v/<데이터>) — 이 기기의 저장 데이터는 건드리지 않는다 */
 export default function SharedView() {
@@ -41,6 +42,7 @@ export default function SharedView() {
   }, [meeting])
 
   const result = useMemo(() => (meeting ? settleMeeting(meeting) : null), [meeting])
+  const payoff = useMemo(() => (meeting && result ? settlePayoff(meeting, result) : null), [meeting, result])
   const roundDiff = result ? result.collected - (result.total - result.unassigned) : 0
 
   return (
@@ -93,17 +95,7 @@ export default function SharedView() {
 
           <main className="content">
             <h3 className="section-title">1인 정산</h3>
-            <ul className="card settle-list">
-              {meeting.members.map((m) => (
-                <li key={m.id}>
-                  <span className="sl-name">
-                    {m.name}
-                    {m.nonDrinker && <em className="tag sober">비음주</em>}
-                  </span>
-                  <strong>{won(result.memberTotals[m.id] ?? 0)}</strong>
-                </li>
-              ))}
-            </ul>
+            <SettleList meeting={meeting} result={result} payoff={payoff} />
             {(roundDiff !== 0 || result.unassigned !== 0) && (
               <dl className="card settle-sum">
                 {roundDiff !== 0 && (
@@ -131,6 +123,8 @@ export default function SharedView() {
             {result.rows.length > 0 && <h3 className="section-title">일정별 내역</h3>}
             {result.rows.map(({ schedule: s, result: r }) => {
               const absent = meeting.members.filter((m) => attendanceOf(m, s) === 'absent')
+              const paid = payoff ? schedulePaid(meeting, s, r.total, payoff.treasurerId) : null
+              const payers = paid ? meeting.members.filter((m) => paid[m.id] !== undefined) : []
               return (
                 <section key={s.id} className="card sv-sched">
                   <div className="sv-head">
@@ -157,6 +151,17 @@ export default function SharedView() {
                       {absent.map((m) => (
                         <span key={m.id} className="sv-p absent">
                           {m.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {paid && payers.length > 1 && (
+                    <div className="sv-people">
+                      <span className="sv-label">결제</span>
+                      {payers.map((m) => (
+                        <span key={m.id} className="sv-p">
+                          {m.name} {won(paid[m.id])}
                         </span>
                       ))}
                     </div>

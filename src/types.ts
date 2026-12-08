@@ -20,6 +20,13 @@ export interface Item {
   excludedMemberIds: string[]
 }
 
+/** 총무가 아닌 멤버가 이 일정에서 직접 낸 결제 — 남는 금액은 총무가 낸 것으로 본다 */
+export interface Payment {
+  id: string
+  memberId: string
+  amount: number
+}
+
 /** 일정 = 정산 단위 컨텐츠 (고깃집, 노래방 …) */
 export interface Schedule {
   id: string
@@ -31,6 +38,8 @@ export interface Schedule {
   items: Item[]
   /** 이 일정에서만 술을 안 마신 멤버 id (정산표의 □) */
   soberMemberIds: string[]
+  /** 총무 아닌 멤버의 결제 (없으면 총무가 전부 낸 것) */
+  payments?: Payment[]
 }
 
 /** 메인 목록 카드 색 — 연분홍·연주황·연노랑·연두·하늘·연보라·연회색 */
@@ -50,6 +59,8 @@ export interface Meeting {
   roundMode: RoundMode
   /** 메인 목록 카드 색 — 없으면 기본(흰색) */
   color?: MeetingColor
+  /** 총무(주 결제자) 멤버 id — 있으면 모든 멤버가 총무하고만 주고받도록 정산한다 */
+  treasurerId?: string
   createdAt: number
   updatedAt: number
 }

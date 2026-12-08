@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Meeting } from '../types'
-import { buildKakaoText, toPublicLink } from './share'
+import { buildKakaoText, buildSummaryText, toPublicLink } from './share'
 import { settleMeeting } from './settle'
 
 const meetingOf = (names: string[]): Meeting => ({
@@ -45,6 +45,35 @@ describe('카톡 공유 메시지', () => {
     const shown = text.split('\n').filter((l) => l.startsWith('멤버이름')).length
     expect(text.endsWith(`외 ${20 - shown}명`)).toBe(true)
     expect(shown).toBeGreaterThan(0)
+  })
+})
+
+describe('총무가 있을 때 공유 문구', () => {
+  const withTreasurer = (names: string[]): Meeting => {
+    const m = meetingOf(names)
+    m.treasurerId = 'p0'
+    m.schedules[0].items[0].amount = 70000
+    m.schedules[0].payments = [{ id: 'x', memberId: 'p1', amount: 50000 }]
+    return m
+  }
+
+  it('총무에게 보낼 금액 기준으로 싣고, 더 낸 멤버는 받을 금액으로 싣는다', () => {
+    const m = withTreasurer(['철수', '영희', '민수', '지영', '준호', '서연', '하늘'])
+    const lines = buildSummaryText(m, settleMeeting(m)).split('\n')
+    expect(lines).toContain('총무 철수에게 보낼 금액')
+    expect(lines).toContain('영희 받을 40,000원')
+    expect(lines).toContain('민수 10,000원')
+    expect(lines.some((l) => l.startsWith('철수 '))).toBe(false)
+  })
+
+  it('카톡 문구도 200자 안쪽으로 줄인다', () => {
+    const names = Array.from({ length: 20 }, (_, i) => `멤버이름${i + 1}`)
+    const m = withTreasurer(names)
+    const text = buildKakaoText(m, settleMeeting(m))
+    expect(text.length).toBeLessThanOrEqual(200)
+    expect(text).toContain('총무 멤버이름1에게 보낼 금액')
+    const shown = text.split('\n').filter((l) => l.startsWith('멤버이름')).length
+    expect(text.endsWith(`외 ${19 - shown}명`)).toBe(true)
   })
 })
 

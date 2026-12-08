@@ -2,13 +2,22 @@
 // deflate-raw 로 압축하고 base64url 로 바꿔 URL '#' 뒤에 싣는다.
 // '#' 뒤는 서버(GitHub Pages)로 전송되지 않는다. 받는 쪽은 앱과 같은 settleMeeting 으로 다시 계산한다.
 // 일정 메모·모임 설명은 싣지 않는다(개인 메모일 수 있음).
+// v2 = v1 + 총무(멤버 순번)·일정별 결제 기록. 총무도 결제도 없으면 예전 앱에서도 열리도록 v1 으로 싣는다.
 import type { Meeting, RoundMode, RoundUnit } from '../types'
 
 type PackedItem = [name: string, amount: number, alcohol: 0 | 1, excludedMembers: number[]]
-type PackedSchedule = [title: string, datetime: string, place: string, soberMembers: number[], items: PackedItem[]]
+type PackedPayment = [member: number, amount: number]
+type PackedSchedule = [
+  title: string,
+  datetime: string,
+  place: string,
+  soberMembers: number[],
+  items: PackedItem[],
+  payments?: PackedPayment[],
+]
 type PackedMember = [name: string, nonDrinker: 0 | 1, excludedSchedules: number[]]
 type Packed = [
-  version: 1,
+  version: 1 | 2,
   name: string,
   startDate: string,
   endDate: string,
@@ -16,6 +25,7 @@ type Packed = [
   roundMode: RoundMode,
   members: PackedMember[],
   schedules: PackedSchedule[],
+  treasurer?: number,
 ]
 
 function pack(m: Meeting): Packed {
@@ -23,27 +33,42 @@ function pack(m: Meeting): Packed {
   const mIdx = new Map(m.members.map((x, i) => [x.id, i]))
   const idx = (map: Map<string, number>, ids: string[]) =>
     ids.map((id) => map.get(id)).filter((i): i is number => i !== undefined)
-  return [
-    1,
+  const treasurer = m.treasurerId ? mIdx.get(m.treasurerId) : undefined
+  const pays = (s: Meeting['schedules'][number]): PackedPayment[] =>
+    (s.payments ?? []).flatMap((p) => {
+      const k = mIdx.get(p.memberId)
+      return k === undefined ? [] : [[k, p.amount] as PackedPayment]
+    })
+  const v2 = treasurer !== undefined || m.schedules.some((s) => pays(s).length > 0)
+  const packed: Packed = [
+    v2 ? 2 : 1,
     m.name,
     m.startDate,
     m.endDate,
     m.roundUnit,
     m.roundMode,
     m.members.map((x) => [x.name, x.nonDrinker ? 1 : 0, idx(sIdx, x.excludedScheduleIds)]),
-    m.schedules.map((s) => [
-      s.title,
-      s.datetime,
-      s.place,
-      idx(mIdx, s.soberMemberIds ?? []),
-      s.items.map((it) => [it.name, it.amount, it.isAlcohol ? 1 : 0, idx(mIdx, it.excludedMemberIds)]),
-    ]),
+    m.schedules.map((s) => {
+      const row: PackedSchedule = [
+        s.title,
+        s.datetime,
+        s.place,
+        idx(mIdx, s.soberMemberIds ?? []),
+        s.items.map((it) => [it.name, it.amount, it.isAlcohol ? 1 : 0, idx(mIdx, it.excludedMemberIds)]),
+      ]
+      const p = pays(s)
+      if (p.length) row.push(p)
+      return row
+    }),
   ]
+  if (v2) packed.push(treasurer ?? -1)
+  return packed
 }
 
 function unpack(p: unknown): Meeting {
-  if (!Array.isArray(p) || p[0] !== 1) throw new Error('bad link')
-  const [, name, startDate, endDate, roundUnit, roundMode, mem, sch] = p as Packed
+  if (!Array.isArray(p) || (p[0] !== 1 && p[0] !== 2)) throw new Error('bad link')
+  const [, name, startDate, endDate, roundUnit, roundMode, mem, sch, treasurer] = p as Packed
+  const hasTreasurer = typeof treasurer === 'number' && treasurer >= 0 && treasurer < mem.length
   return {
     id: 'shared',
     name: String(name),
@@ -58,7 +83,8 @@ function unpack(p: unknown): Meeting {
       nonDrinker: !!nd,
       excludedScheduleIds: ex.map((k) => `s${k}`),
     })),
-    schedules: sch.map(([title, datetime, place, sober, items], i) => ({
+    ...(hasTreasurer && { treasurerId: `m${treasurer}` }),
+    schedules: sch.map(([title, datetime, place, sober, items, pays], i) => ({
       id: `s${i}`,
       title: String(title),
       datetime: String(datetime),
@@ -72,6 +98,10 @@ function unpack(p: unknown): Meeting {
         isAlcohol: !!alc,
         excludedMemberIds: ex.map((k) => `m${k}`),
       })),
+      ...(Array.isArray(pays) &&
+        pays.length > 0 && {
+          payments: pays.map(([k, amount], j) => ({ id: `s${i}p${j}`, memberId: `m${k}`, amount: Number(amount) || 0 })),
+        }),
     })),
     createdAt: 0,
     updatedAt: 0,

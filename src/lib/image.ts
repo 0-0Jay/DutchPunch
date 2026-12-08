@@ -1,7 +1,7 @@
 // 정산표 이미지(PNG)를 기기 안에서 canvas 로 그린다 — 서버 없음
 import type { Meeting } from '../types'
-import type { MeetingResult } from './settle'
-import { fmtDateRange, fmtShort, num, won } from './format'
+import { settlePayoff, type MeetingResult } from './settle'
+import { fmtDateRange, fmtShort, num, signedWon, won } from './format'
 
 const FONT = '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",sans-serif'
 const C = {
@@ -58,13 +58,51 @@ export async function renderSettlementPng(meeting: Meeting, result: MeetingResul
     )
     return { title, sub, vals, foot, width }
   })
+  // 끝전 정리 열 (정산표 SettleMatrix 와 같은 값)
+  if (Object.values(result.adjust).some((v) => v !== 0)) {
+    const signed = (v: number) => (v ? signedWon(v).replace('원', '') : '-')
+    const vals = members.map((m) => signed(result.adjust[m.id] ?? 0))
+    const foot = signed(Object.values(result.adjust).reduce((a, v) => a + v, 0))
+    const title = '끝전 정리'
+    const width = Math.max(
+      84,
+      tw(title, 700, 13) + PX * 2,
+      tw(foot, 800, 14) + PX * 2,
+      ...vals.map((v) => tw(v, 500, 14) + PX * 2),
+    )
+    cols.push({ title, sub: '', vals, foot, width })
+  }
   const totVals = members.map((m) => num(result.memberTotals[m.id] ?? 0))
   const totFoot = num(result.collected)
   const totW = Math.max(100, tw(totFoot, 800, 15) + PX * 2, ...totVals.map((v) => tw(v, 800, 15) + PX * 2))
 
+  // 총무가 있으면 합계 뒤에 낸 돈·보낼 돈·받을 돈 칸을 붙인다 (정산표 SettleMatrix 와 같은 값)
+  const payoff = settlePayoff(meeting, result)
+  const cellv = (v: number) => (v ? num(v) : '-')
+  const extra = (
+    payoff
+      ? [
+          { title: '낸 돈', get: (id: string) => payoff.rows[id].paid, strong: false },
+          { title: '보낼 돈', get: (id: string) => Math.max(payoff.rows[id].send, 0), strong: true },
+          { title: '받을 돈', get: (id: string) => Math.max(-payoff.rows[id].send, 0), strong: true },
+        ]
+      : []
+  ).map(({ title, get, strong }) => {
+    const vals = members.map((m) => cellv(get(m.id)))
+    const foot = num(members.reduce((a, m) => a + get(m.id), 0))
+    const width = Math.max(
+      84,
+      tw(title, 700, 13) + PX * 2,
+      tw(foot, 800, 14) + PX * 2,
+      ...vals.map((v) => tw(v, 800, 15) + PX * 2),
+    )
+    return { title, vals, foot, width, strong }
+  })
+  const extraW = extra.reduce((a, c) => a + c.width, 0)
+
   const title = meeting.name
   const sub = `${fmtDateRange(meeting.startDate, meeting.endDate)} · ${members.length}명`
-  let tableW = nameW + cols.reduce((a, c) => a + c.width, 0) + totW
+  let tableW = nameW + cols.reduce((a, c) => a + c.width, 0) + totW + extraW
   const W = Math.ceil(Math.max(360, tableW + M * 2, tw(title, 800, 22) + M * 2, tw(sub, 500, 13) + M * 2))
   nameW += W - M * 2 - tableW
   tableW = W - M * 2
@@ -129,7 +167,8 @@ export async function renderSettlementPng(meeting: Meeting, result: MeetingResul
   hline(y0 + HEAD_H)
   for (let i = 1; i <= members.length; i++) hline(y0 + HEAD_H + ROW_H * i)
   vline(x0 + nameW)
-  vline(x0 + tableW - totW)
+  vline(x0 + tableW - extraW - totW)
+  if (extraW) vline(x0 + tableW - extraW)
   g.restore()
   g.strokeStyle = C.line
   roundRect(g, x0 + 0.5, y0 + 0.5, tableW - 1, tableH - 1, 12)
@@ -146,7 +185,7 @@ export async function renderSettlementPng(meeting: Meeting, result: MeetingResul
     g.textAlign = 'center'
     g.fillStyle = C.text
     g.font = `700 13px ${FONT}`
-    g.fillText(c.title, cx + c.width / 2, midHead - 8)
+    g.fillText(c.title, cx + c.width / 2, c.sub ? midHead - 8 : midHead)
     g.fillStyle = C.faint
     g.font = `400 11px ${FONT}`
     g.fillText(c.sub, cx + c.width / 2, midHead + 11)
@@ -155,6 +194,13 @@ export async function renderSettlementPng(meeting: Meeting, result: MeetingResul
   g.fillStyle = C.brand
   g.font = `800 13px ${FONT}`
   g.fillText('합계', cx + totW / 2, midHead)
+  let ex = cx + totW
+  for (const c of extra) {
+    g.fillStyle = c.strong ? C.brand : C.text
+    g.font = `700 13px ${FONT}`
+    g.fillText(c.title, ex + c.width / 2, midHead)
+    ex += c.width
+  }
 
   // 본문
   const rowY = (i: number) => y0 + HEAD_H + ROW_H * i + ROW_H / 2
@@ -175,6 +221,14 @@ export async function renderSettlementPng(meeting: Meeting, result: MeetingResul
     g.fillStyle = C.brand
     g.font = `800 15px ${FONT}`
     g.fillText(totVals[i], x + totW - PX, rowY(i))
+    x += totW
+    for (const c of extra) {
+      const v = c.vals[i]
+      g.fillStyle = v === '-' ? C.faint : c.strong ? C.brand : C.text
+      g.font = c.strong && v !== '-' ? `800 15px ${FONT}` : `500 14px ${FONT}`
+      g.fillText(v, x + c.width - PX, rowY(i))
+      x += c.width
+    }
   })
   const fi = members.length
   g.textAlign = 'left'
@@ -192,6 +246,13 @@ export async function renderSettlementPng(meeting: Meeting, result: MeetingResul
   g.fillStyle = C.brand
   g.font = `800 15px ${FONT}`
   g.fillText(totFoot, x + totW - PX, rowY(fi))
+  x += totW
+  for (const c of extra) {
+    g.fillStyle = C.text
+    g.font = `800 14px ${FONT}`
+    g.fillText(c.foot, x + c.width - PX, rowY(fi))
+    x += c.width
+  }
 
   g.textAlign = 'right'
   g.fillStyle = C.faint

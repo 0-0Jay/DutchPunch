@@ -65,6 +65,23 @@ export default function MemberTab({ meeting, result }: Props) {
         </button>
       </div>
 
+      {meeting.members.length > 0 && (
+        <label className="card treasurer-pick">
+          <span className="label">총무</span>
+          <select
+            value={meeting.treasurerId ?? ''}
+            onChange={(e) => actions.setTreasurer(meeting.id, e.target.value || undefined)}
+          >
+            <option value="">없음</option>
+            {meeting.members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
       <ul className="member-list">
         {meeting.members.map((m) => {
           const inc = total - m.excludedScheduleIds.filter((id) => meeting.schedules.some((s) => s.id === id)).length
@@ -73,6 +90,7 @@ export default function MemberTab({ meeting, result }: Props) {
               <div className="mr-top">
                 <button className="mr-name" onClick={() => setEditFor(m.id)}>
                   {m.name}
+                  {meeting.treasurerId === m.id && <em className="tag treasurer">총무</em>}
                 </button>
                 <span className="mr-amt">{won(result.memberTotals[m.id] ?? 0)}</span>
               </div>

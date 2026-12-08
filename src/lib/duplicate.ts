@@ -14,6 +14,7 @@ export function cloneSchedule(sc: Schedule, newId = uid()): Schedule {
     title: copyName(sc.title),
     soberMemberIds: [...sc.soberMemberIds],
     items: sc.items.map((it) => ({ ...it, id: uid(), excludedMemberIds: [...it.excludedMemberIds] })),
+    ...(sc.payments && { payments: sc.payments.map((p) => ({ ...p, id: uid() })) }),
   }
 }
 
@@ -25,6 +26,7 @@ export function cloneMeeting(m: Meeting, now = Date.now()): Meeting {
     ...m,
     id: uid(),
     name: copyName(m.name),
+    ...(m.treasurerId && { treasurerId: memberMap.get(m.treasurerId) ?? m.treasurerId }),
     members: m.members.map((x) => ({
       ...x,
       id: memberMap.get(x.id)!,
@@ -35,6 +37,9 @@ export function cloneMeeting(m: Meeting, now = Date.now()): Meeting {
       id: scheduleMap.get(sc.id)!,
       soberMemberIds: remap(sc.soberMemberIds, memberMap),
       items: sc.items.map((it) => ({ ...it, id: uid(), excludedMemberIds: remap(it.excludedMemberIds, memberMap) })),
+      ...(sc.payments && {
+        payments: sc.payments.map((p) => ({ ...p, id: uid(), memberId: memberMap.get(p.memberId) ?? p.memberId })),
+      }),
     })),
     createdAt: now,
     updatedAt: now,

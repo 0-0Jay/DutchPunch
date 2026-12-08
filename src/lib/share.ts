@@ -1,5 +1,5 @@
 import type { Meeting } from '../types'
-import type { MeetingResult } from './settle'
+import { settlePayoff, type MeetingResult } from './settle'
 import { fmtDateRange, won } from './format'
 import { Capacitor } from '@capacitor/core'
 
@@ -21,26 +21,45 @@ const addLink = (lines: string[], link?: string) => {
   if (link) lines.push('', '상세 내역 보기', link)
 }
 
-export function buildSummaryText(meeting: Meeting, result: MeetingResult, link?: string): string {
-  const lines = [
+/**
+ * 공유 문구의 머리 줄과 멤버 줄.
+ * 총무가 있으면 '총무 ○○에게 보낼 금액' 아래에 총무를 뺀 멤버의 보낼 돈(부담액 − 낸 돈)을,
+ * 낸 돈이 더 많은 멤버는 '받을 ○원'(총무에게서 받을 돈)으로 싣는다. 총무가 없으면 멤버별 부담액.
+ */
+function summaryParts(meeting: Meeting, result: MeetingResult): { head: string[]; rows: string[] } {
+  const head = [
     `[더치펀치] ${meeting.name}`,
     fmtDateRange(meeting.startDate, meeting.endDate),
     `총 ${won(result.total)} · ${meeting.members.length}명`,
     '',
   ]
-  for (const m of meeting.members) lines.push(`${m.name} ${won(result.memberTotals[m.id] ?? 0)}`)
+  const payoff = settlePayoff(meeting, result)
+  if (!payoff) return { head, rows: meeting.members.map((m) => `${m.name} ${won(result.memberTotals[m.id] ?? 0)}`) }
+  const treasurer = meeting.members.find((m) => m.id === payoff.treasurerId)!
+  head.push(`총무 ${treasurer.name}에게 보낼 금액`)
+  const rows = meeting.members
+    .filter((m) => m.id !== payoff.treasurerId)
+    .map((m) => {
+      const send = payoff.rows[m.id].send
+      return send < 0 ? `${m.name} 받을 ${won(-send)}` : `${m.name} ${won(send)}`
+    })
+  return { head, rows }
+}
+
+export function buildSummaryText(meeting: Meeting, result: MeetingResult, link?: string): string {
+  const { head, rows } = summaryParts(meeting, result)
+  const lines = [...head, ...rows]
   addLink(lines, link)
   return lines.join('\n')
 }
 
 /** 카톡 공유 메시지(텍스트 템플릿 최대 200자) — 넘치면 뒤쪽 멤버를 '외 N명' 으로 줄인다 */
 export function buildKakaoText(meeting: Meeting, result: MeetingResult, max = 200): string {
-  const lines = buildSummaryText(meeting, result).split('\n')
-  const n = meeting.members.length
-  const head = lines.slice(0, lines.length - n)
+  const { head, rows } = summaryParts(meeting, result)
+  const n = rows.length
   for (let shown = n; shown >= 0; shown--) {
     const rest = shown < n ? [`외 ${n - shown}명`] : []
-    const out = [...head, ...lines.slice(head.length, head.length + shown), ...rest].join('\n')
+    const out = [...head, ...rows.slice(0, shown), ...rest].join('\n')
     if (out.length <= max) return out
   }
   return head.join('\n').slice(0, max)
