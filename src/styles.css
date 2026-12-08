@@ -1753,6 +1753,54 @@ input[type='checkbox'] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
 }
+.hero-total:has(.hero-pay) strong {
+  font-size: clamp(22px, 7vw, 28px);
+}
+.hero-total .hero-pay {
+  flex: 0 1 auto;
+  padding: 0 10px;
+  align-self: center;
+  min-width: 0;
+  max-width: 45%;
+  margin-left: auto;
+}
+.hero-pay span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip.payer {
+  min-width: 0;
+  max-width: 120px;
+}
+.chip.payer span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sv-item-tags {
+  margin-top: 6px;
+}
+.sv-item-tags .chip {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.pay-row.pay-src {
+  row-gap: 6px;
+}
+.pay-row .pay-amt {
+  grid-column: 1 / 3;
+}
+b.pay-amt {
+  padding-right: 13px;
+  text-align: right;
+}
+.if-count {
+  margin-left: 4px;
+  color: var(--text);
+}
 .share-warn {
   margin-top: 8px;
   color: var(--danger);

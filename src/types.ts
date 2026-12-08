@@ -24,7 +24,10 @@ export interface Item {
 export interface Payment {
   id: string
   memberId: string
+  /** 직접 입력한 금액 — itemId 가 있으면 품목 금액을 따른다 */
   amount: number
+  /** 이 일정의 품목과 연결된 결제 — 금액은 그 품목의 현재 금액 */
+  itemId?: string
 }
 
 /** 일정 = 정산 단위 컨텐츠 (고깃집, 노래방 …) */

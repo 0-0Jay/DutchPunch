@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { Meeting } from '../types'
 import { decodeMeeting } from '../lib/shareLink'
-import { attendanceOf, itemPayers, schedulePaid, settleMeeting, settlePayoff } from '../lib/settle'
+import { attendanceOf, itemPayers, itemPayment, schedulePaid, settleMeeting, settlePayoff } from '../lib/settle'
 import { fmtDateRange, fmtShort, num, signedWon, won } from '../lib/format'
 import Logo from '../components/Logo'
 import { useGoBack } from '../lib/nav'
@@ -172,19 +172,33 @@ export default function SharedView() {
                       {s.items.map((it) => {
                         const payers = itemPayers(meeting, s, it)
                         const excluded = r.participants.filter((m) => it.excludedMemberIds.includes(m.id))
+                        const payerId = itemPayment(s, it.id)?.memberId
+                        const payer = meeting.members.find((m) => m.id === (payerId ?? meeting.treasurerId))
                         return (
                           <li key={it.id}>
                             <div className="sv-item-main">
-                              <span>
-                                {it.name}
-                                {it.isAlcohol && <em className="tag alc">주류</em>}
-                              </span>
+                              <span>{it.name}</span>
                               <b className={it.amount < 0 ? 'neg' : ''}>{won(it.amount)}</b>
                             </div>
-                            <div className={`sv-item-sub${payers.length ? '' : ' warn-text'}`}>
-                              {payers.length ? `${payers.length}명 · 1인 ${num(it.amount / payers.length)}` : '부담 인원 없음'}
-                              {excluded.length > 0 && ` · 제외 ${excluded.map((m) => m.name).join(', ')}`}
+                            <div className="ir-tags sv-item-tags">
+                              <span className={`chip ${it.isAlcohol ? 'alc on' : ''}`}>{it.isAlcohol ? '주류' : '일반'}</span>
+                              <span className={`chip ${excluded.length ? 'exc on' : ''}`}>
+                                <Icon name="users" size={14} />
+                                {payers.length}명
+                              </span>
+                              {meeting.treasurerId && payer && (
+                                <span className="chip payer">
+                                  <Icon name="bill" size={14} />
+                                  <span>{payer.name}</span>
+                                </span>
+                              )}
+                              <span className={`ir-each${payers.length ? '' : ' warn-text'}`}>
+                                {payers.length ? `1인 ${num(it.amount / payers.length)}` : '부담 인원 없음'}
+                              </span>
                             </div>
+                            {excluded.length > 0 && (
+                              <div className="sv-item-sub">제외 {excluded.map((m) => m.name).join(', ')}</div>
+                            )}
                           </li>
                         )
                       })}

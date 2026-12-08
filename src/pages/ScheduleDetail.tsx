@@ -2,13 +2,12 @@ import { useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { actions, useMeeting, type ItemInput } from '../store'
 import type { Item } from '../types'
-import { itemPayers, settleSchedule } from '../lib/settle'
+import { itemPayers, itemPayment, settleSchedule } from '../lib/settle'
 import { fmtDate, fmtTime, num, won } from '../lib/format'
 import { useGoBack } from '../lib/nav'
 import Icon from '../components/Icon'
 import ScheduleFormModal from '../components/ScheduleFormModal'
 import ItemFormModal from '../components/ItemFormModal'
-import ItemExceptionModal from '../components/ItemExceptionModal'
 import AttendanceModal from '../components/AttendanceModal'
 import PerMemberModal from '../components/PerMemberModal'
 import ReceiptScanModal from '../components/ReceiptScanModal'
@@ -27,7 +26,6 @@ export default function ScheduleDetail() {
   const [scanFile, setScanFile] = useState<File | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [itemForm, setItemForm] = useState<{ item?: Item } | null>(null)
-  const [excFor, setExcFor] = useState<string | null>(null)
   const [attOpen, setAttOpen] = useState(false)
   const [perOpen, setPerOpen] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
@@ -80,6 +78,12 @@ export default function ScheduleDetail() {
         <div className="hero-total">
           <span>전체</span>
           <strong>{won(result.total)}</strong>
+          {treasurer && (
+            <button className="btn sm hero-pay" onClick={() => setPayOpen(true)} aria-label="결제">
+              <Icon name="bill" size={16} />
+              <span>{otherPayers ? `${otherPayers + 1}명` : treasurer.name}</span>
+            </button>
+          )}
         </div>
         <div className="hero-split two">
           <div>
@@ -100,11 +104,6 @@ export default function ScheduleDetail() {
             <Icon name="receipt" size={16} />
             인당 금액
           </button>
-          {treasurer && (
-            <button className="btn sm" onClick={() => setPayOpen(true)}>
-              결제 {otherPayers ? `${otherPayers + 1}명` : treasurer.name}
-            </button>
-          )}
         </div>
       </section>
 
@@ -137,6 +136,8 @@ export default function ScheduleDetail() {
           {schedule.items.map((it) => {
             const payers = itemPayers(meeting, schedule, it)
             const excluded = result.participants.length - payers.length
+            const payerId = itemPayment(schedule, it.id)?.memberId
+            const payer = meeting.members.find((m) => m.id === payerId) ?? treasurer
             return (
               <li key={it.id} className="card item-row">
                 <button className="ir-main" onClick={() => setItemForm({ item: it })}>
@@ -151,10 +152,16 @@ export default function ScheduleDetail() {
                   >
                     {it.isAlcohol ? '주류' : '일반'}
                   </button>
-                  <button className={`chip ${excluded ? 'exc on' : ''}`} onClick={() => setExcFor(it.id)}>
+                  <span className={`chip ${excluded ? 'exc on' : ''}`}>
                     <Icon name="users" size={14} />
-                    {excluded ? `제외 ${excluded}명` : `${payers.length}명`}
-                  </button>
+                    {payers.length}명
+                  </span>
+                  {treasurer && payer && (
+                    <span className="chip payer">
+                      <Icon name="bill" size={14} />
+                      <span>{payer.name}</span>
+                    </span>
+                  )}
                   <span className={`ir-each${payers.length ? '' : ' warn-text'}`}>
                     {payers.length ? `1인 ${num(it.amount / payers.length)}` : '부담 인원 없음'}
                   </span>
@@ -176,9 +183,8 @@ export default function ScheduleDetail() {
           }}
         />
       )}
-      {itemForm && <ItemFormModal mid={mid} sid={sid} item={itemForm.item} onClose={() => setItemForm(null)} />}
-      {excFor && (
-        <ItemExceptionModal meeting={meeting} schedule={schedule} itemId={excFor} onClose={() => setExcFor(null)} />
+      {itemForm && (
+        <ItemFormModal meeting={meeting} schedule={schedule} item={itemForm.item} onClose={() => setItemForm(null)} />
       )}
       {attOpen && <AttendanceModal meeting={meeting} schedule={schedule} onClose={() => setAttOpen(false)} />}
       {payOpen && (

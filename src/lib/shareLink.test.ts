@@ -131,6 +131,35 @@ describe('정산 상세 공유 링크', () => {
     expect(sendsByName(back)).toEqual(sendsByName(m))
   })
 
+  it('품목과 연결된 결제는 품목을 가리킨 채로 오가고, 품목 순번이 없는 예전 v2 링크도 열린다', async () => {
+    const m: Meeting = {
+      ...meeting,
+      treasurerId: 'a',
+      schedules: meeting.schedules.map((s) =>
+        s.id === 's1'
+          ? { ...s, payments: [{ id: 'q1', memberId: 'b', amount: 1, itemId: 'i2' }, { id: 'q2', memberId: 'd', amount: 5000 }] }
+          : s,
+      ),
+    }
+    const back = await decodeMeeting(await encodeMeeting(m))
+    const s1 = back.schedules.find((s) => s.title === '1차 고깃집')!
+    const [p1, p2] = s1.payments!
+    expect(s1.items.find((it) => it.id === p1.itemId)?.name).toBe('참이슬(4개)')
+    expect(p1.amount).toBe(20000)
+    expect(p2.itemId).toBeUndefined()
+    const paidByName = (x: Meeting) => {
+      const p = settlePayoff(x, settleMeeting(x))!
+      return x.members.map((mm) => [mm.name, p.rows[mm.id].paid, p.rows[mm.id].send])
+    }
+    expect(paidByName(back)).toEqual(paidByName(m))
+    // 예전 v2 링크(결제 = [멤버, 금액])
+    const v2 = [2, '옛 모임', '2026-11-01', '', 100, 'round', [['갑', 0, []], ['을', 0, []]], [['1차', '2026-11-01T19:00', '', [], [['밥', 20000, 0, []]], [[1, 20000]]]], 0]
+    const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(v2))))
+    const old = await decodeMeeting('j' + b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''))
+    expect(old.schedules[0].payments).toEqual([{ id: 's0p0', memberId: 'm1', amount: 20000 }])
+    expect(settlePayoff(old, settleMeeting(old))!.rows.m1).toEqual({ paid: 20000, send: -10000 })
+  })
+
   it('총무도 결제도 없으면 예전(v1) 형식으로 싣고, v1 링크는 계속 열린다', async () => {
     const back = await decodeMeeting(await encodeMeeting(meeting))
     expect(back.treasurerId).toBeUndefined()

@@ -1,4 +1,4 @@
-import type { Item, Meeting, Member, RoundMode, RoundUnit, Schedule } from '../types'
+import type { Item, Meeting, Member, Payment, RoundMode, RoundUnit, Schedule } from '../types'
 
 /** drink = 참여+음주(○), sober = 참여·비음주(□), absent = 불참(△) */
 export type Attendance = 'drink' | 'sober' | 'absent'
@@ -184,14 +184,24 @@ function settleRemainder(
   return adjust
 }
 
+/** 결제 금액 — 품목과 연결된 결제는 그 품목의 현재 금액, 아니면 직접 입력한 금액 */
+export function paymentAmount(s: Schedule, p: Payment): number {
+  if (!p.itemId) return p.amount
+  return s.items.find((it) => it.id === p.itemId)?.amount ?? p.amount
+}
+
+/** 품목과 연결된 결제 (없으면 총무가 낸 품목) */
+export const itemPayment = (s: Schedule, itemId: string) => s.payments?.find((p) => p.itemId === itemId)
+
 /** 일정에서 멤버별 낸 돈 — 총무가 아닌 멤버의 결제 기록 합, 총무는 일정 합계에서 그 합을 뺀 나머지 */
 export function schedulePaid(meeting: Meeting, s: Schedule, total: number, treasurerId: string): Record<string, number> {
   const paid: Record<string, number> = {}
   let others = 0
   for (const p of s.payments ?? []) {
     if (p.memberId === treasurerId || !meeting.members.some((m) => m.id === p.memberId)) continue
-    paid[p.memberId] = (paid[p.memberId] ?? 0) + p.amount
-    others += p.amount
+    const amount = paymentAmount(s, p)
+    paid[p.memberId] = (paid[p.memberId] ?? 0) + amount
+    others += amount
   }
   paid[treasurerId] = total - others
   return paid

@@ -28,6 +28,8 @@ export interface ItemInput {
   name: string
   amount: number
   isAlcohol: boolean
+  /** 이 품목을 부담하지 않는 멤버 id — 없으면 전원 부담 */
+  excludedMemberIds?: string[]
 }
 
 interface Data {
@@ -60,11 +62,14 @@ export interface Actions {
   setAttendance(mid: string, sid: string, memberId: string, a: Attendance): void
   setAllAttend(mid: string, sid: string): void
 
-  addItems(mid: string, sid: string, items: ItemInput[]): void
+  /** 새 품목 id 들을 돌려준다 */
+  addItems(mid: string, sid: string, items: ItemInput[]): string[]
   updateItem(mid: string, sid: string, itemId: string, patch: Partial<ItemInput>): void
   deleteItem(mid: string, sid: string, itemId: string): void
   setItemExcluded(mid: string, sid: string, itemId: string, memberId: string, excluded: boolean): void
   clearItemExcluded(mid: string, sid: string, itemId: string): void
+  /** 품목 결제자 — 총무가 아니면 품목과 연결된 결제를 만들거나 바꾸고, 총무·undefined 면 연결된 결제를 지운다 */
+  setItemPayer(mid: string, sid: string, itemId: string, memberId: string | undefined): void
 
   addPayment(mid: string, sid: string, memberId: string, amount: number): void
   updatePayment(mid: string, sid: string, paymentId: string, patch: Partial<Omit<Payment, 'id'>>): void
@@ -228,14 +233,29 @@ export const useStore = create<Data & Actions>()(
             for (const mem of m.members) mem.excludedScheduleIds = mem.excludedScheduleIds.filter((id) => id !== sid)
           }),
 
-        addItems: (mid, sid, items) =>
+        addItems(mid, sid, items) {
+          const ids = items.map(() => uid())
           withSchedule(mid, sid, (sc) => {
-            for (const it of items) sc.items.push({ id: uid(), ...it, excludedMemberIds: [] })
+            items.forEach((it, i) =>
+              sc.items.push({ ...it, id: ids[i], excludedMemberIds: [...(it.excludedMemberIds ?? [])] }),
+            )
+          })
+          return ids
+        },
+        updateItem: (mid, sid, itemId, patch) =>
+          withSchedule(mid, sid, (sc) => {
+            const it = sc.items.find((x) => x.id === itemId)
+            if (!it) return
+            Object.assign(it, patch)
+            // 품목과 연결된 결제 금액도 품목 금액을 따른다
+            for (const p of sc.payments ?? []) if (p.itemId === itemId) p.amount = it.amount
           }),
-        updateItem: (mid, sid, itemId, patch) => withItem(mid, sid, itemId, (it) => void Object.assign(it, patch)),
         deleteItem: (mid, sid, itemId) =>
           withSchedule(mid, sid, (sc) => {
             sc.items = sc.items.filter((x) => x.id !== itemId)
+            if (!sc.payments) return
+            sc.payments = sc.payments.filter((p) => p.itemId !== itemId)
+            if (!sc.payments.length) delete sc.payments
           }),
         setItemExcluded: (mid, sid, itemId, memberId, excluded) =>
           withItem(mid, sid, itemId, (it) => {
@@ -246,6 +266,22 @@ export const useStore = create<Data & Actions>()(
           withItem(mid, sid, itemId, (it) => {
             it.excludedMemberIds = []
           }),
+        setItemPayer: (mid, sid, itemId, memberId) =>
+          withSchedule(mid, sid, (sc, m) => {
+            const it = sc.items.find((x) => x.id === itemId)
+            if (!it) return
+            const linked = (sc.payments ?? []).filter((p) => p.itemId === itemId)
+            if (!memberId || memberId === m.treasurerId || !m.members.some((x) => x.id === memberId)) {
+              if (!linked.length) return
+              sc.payments = sc.payments!.filter((p) => p.itemId !== itemId)
+              if (!sc.payments.length) delete sc.payments
+              return
+            }
+            const [first, ...extra] = linked
+            if (first) Object.assign(first, { memberId, amount: it.amount })
+            else (sc.payments ??= []).push({ id: uid(), memberId, amount: it.amount, itemId })
+            if (extra.length) sc.payments = sc.payments!.filter((p) => !extra.includes(p))
+          }),
 
         addPayment: (mid, sid, memberId, amount) =>
           withSchedule(mid, sid, (sc) => {
@@ -254,7 +290,16 @@ export const useStore = create<Data & Actions>()(
         updatePayment: (mid, sid, paymentId, patch) =>
           withSchedule(mid, sid, (sc) => {
             const p = sc.payments?.find((x) => x.id === paymentId)
-            if (p) Object.assign(p, patch)
+            if (!p) return
+            Object.assign(p, patch)
+            if ('itemId' in patch) {
+              const it = patch.itemId ? sc.items.find((x) => x.id === patch.itemId) : undefined
+              if (it) {
+                // 한 품목에는 결제 하나만 잇는다
+                sc.payments = sc.payments!.filter((x) => x === p || x.itemId !== it.id)
+                p.amount = it.amount
+              } else delete p.itemId
+            }
           }),
         deletePayment: (mid, sid, paymentId) =>
           withSchedule(mid, sid, (sc) => {

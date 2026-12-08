@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { actions, useStore } from './store'
 import { cloneMeeting, cloneSchedule } from './lib/duplicate'
 import type { Meeting } from './types'
+import { paymentAmount, schedulePaid } from './lib/settle'
 
 const sample = (): Meeting => ({
   id: 'm1',
@@ -114,5 +115,70 @@ describe('store 일괄 복제·삭제', () => {
     expect(m.schedules).toEqual([])
     expect(m.members[0].excludedScheduleIds).toEqual([])
     expect(useStore.getState().meetings[1].id).toBe('m2')
+  })
+})
+
+describe('품목과 연결된 결제', () => {
+  const withTreasurer = (): Meeting => ({ ...sample(), treasurerId: 'a' })
+  const sc = () => useStore.getState().meetings[0].schedules[0]
+  beforeEach(() => useStore.setState({ meetings: [withTreasurer()], presets: [] }))
+
+  it('품목 결제자를 고르면 결제가 생기고, 품목 금액을 고치면 결제 금액도 따라간다', () => {
+    actions.setItemPayer('m1', 's1', 'i1', 'b')
+    expect(sc().payments).toEqual([{ id: expect.any(String), memberId: 'b', amount: 30000, itemId: 'i1' }])
+    actions.updateItem('m1', 's1', 'i1', { amount: 42000 })
+    expect(sc().payments![0].amount).toBe(42000)
+    expect(schedulePaid(useStore.getState().meetings[0], sc(), 42000, 'a')).toEqual({ b: 42000, a: 0 })
+    // 총무로 되돌리면 지우고, 다시 골라도 결제는 하나뿐
+    const pid = sc().payments![0].id
+    actions.setItemPayer('m1', 's1', 'i1', 'a')
+    expect(sc().payments).toBeUndefined()
+    actions.setItemPayer('m1', 's1', 'i1', 'b')
+    actions.setItemPayer('m1', 's1', 'i1', 'b')
+    expect(sc().payments).toHaveLength(1)
+    expect(sc().payments![0].id).not.toBe(pid)
+  })
+
+  it('저장된 금액이 옛 값이어도 정산은 품목의 현재 금액을 읽는다', () => {
+    const m = withTreasurer()
+    m.schedules[0].payments = [{ id: 'p1', memberId: 'b', amount: 1, itemId: 'i1' }]
+    expect(paymentAmount(m.schedules[0], m.schedules[0].payments[0])).toBe(30000)
+    expect(schedulePaid(m, m.schedules[0], 30000, 'a')).toEqual({ b: 30000, a: 0 })
+  })
+
+  it('품목을 지우면 연결된 결제만 지운다', () => {
+    actions.addPayment('m1', 's1', 'b', 5000)
+    actions.setItemPayer('m1', 's1', 'i1', 'b')
+    expect(sc().payments).toHaveLength(2)
+    actions.deleteItem('m1', 's1', 'i1')
+    expect(sc().payments).toEqual([{ id: expect.any(String), memberId: 'b', amount: 5000 }])
+  })
+
+  it('결제 시트에서 품목을 고르면 금액을 불러오고, 직접 입력으로 되돌리면 연결을 끊는다', () => {
+    actions.addPayment('m1', 's1', 'b', 0)
+    const pid = sc().payments![0].id
+    actions.updatePayment('m1', 's1', pid, { itemId: 'i1' })
+    expect(sc().payments![0]).toMatchObject({ itemId: 'i1', amount: 30000 })
+    // 품목 팝업의 결제자도 같은 결제
+    actions.setItemPayer('m1', 's1', 'i1', 'b')
+    expect(sc().payments).toHaveLength(1)
+    actions.updatePayment('m1', 's1', pid, { itemId: undefined })
+    expect('itemId' in sc().payments![0]).toBe(false)
+    expect(sc().payments![0].amount).toBe(30000)
+  })
+
+  it('addItems 는 새 id 를 돌려주고 참여 인원 예외를 함께 넣는다', () => {
+    const [id] = actions.addItems('m1', 's1', [{ name: '맥주', amount: 8000, isAlcohol: true, excludedMemberIds: ['b'] }])
+    expect(sc().items.find((it) => it.id === id)).toMatchObject({ name: '맥주', excludedMemberIds: ['b'] })
+  })
+
+  it('복제하면 결제가 사본 품목에 다시 이어진다', () => {
+    const m = withTreasurer()
+    m.schedules[0].payments = [{ id: 'p1', memberId: 'b', amount: 30000, itemId: 'i1' }]
+    const s2 = cloneSchedule(m.schedules[0])
+    expect(s2.payments![0].itemId).toBe(s2.items[0].id)
+    const m2 = cloneMeeting(m)
+    expect(m2.schedules[0].payments![0].itemId).toBe(m2.schedules[0].items[0].id)
+    expect(m2.schedules[0].payments![0].memberId).toBe(m2.members[1].id)
   })
 })

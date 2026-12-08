@@ -3,10 +3,11 @@
 // '#' 뒤는 서버(GitHub Pages)로 전송되지 않는다. 받는 쪽은 앱과 같은 settleMeeting 으로 다시 계산한다.
 // 일정 메모·모임 설명은 싣지 않는다(개인 메모일 수 있음).
 // v2 = v1 + 총무(멤버 순번)·일정별 결제 기록. 총무도 결제도 없으면 예전 앱에서도 열리도록 v1 으로 싣는다.
+// 품목과 연결된 결제는 [멤버, 금액, 품목 순번] — 세 번째 칸이 없는 예전 v2 링크도 그대로 열린다.
 import type { Meeting, RoundMode, RoundUnit } from '../types'
 
 type PackedItem = [name: string, amount: number, alcohol: 0 | 1, excludedMembers: number[]]
-type PackedPayment = [member: number, amount: number]
+type PackedPayment = [member: number, amount: number, item?: number]
 type PackedSchedule = [
   title: string,
   datetime: string,
@@ -37,7 +38,9 @@ function pack(m: Meeting): Packed {
   const pays = (s: Meeting['schedules'][number]): PackedPayment[] =>
     (s.payments ?? []).flatMap((p) => {
       const k = mIdx.get(p.memberId)
-      return k === undefined ? [] : [[k, p.amount] as PackedPayment]
+      if (k === undefined) return []
+      const j = p.itemId ? s.items.findIndex((it) => it.id === p.itemId) : -1
+      return [j >= 0 ? ([k, s.items[j].amount, j] as PackedPayment) : ([k, p.amount] as PackedPayment)]
     })
   const v2 = treasurer !== undefined || m.schedules.some((s) => pays(s).length > 0)
   const packed: Packed = [
@@ -100,7 +103,12 @@ function unpack(p: unknown): Meeting {
       })),
       ...(Array.isArray(pays) &&
         pays.length > 0 && {
-          payments: pays.map(([k, amount], j) => ({ id: `s${i}p${j}`, memberId: `m${k}`, amount: Number(amount) || 0 })),
+          payments: pays.map(([k, amount, it], j) => ({
+            id: `s${i}p${j}`,
+            memberId: `m${k}`,
+            amount: Number(amount) || 0,
+            ...(typeof it === 'number' && it >= 0 && it < items.length && { itemId: `s${i}i${it}` }),
+          })),
         }),
     })),
     createdAt: 0,
