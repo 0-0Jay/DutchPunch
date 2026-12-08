@@ -151,9 +151,10 @@ export function settleMeeting(meeting: Meeting): MeetingResult {
 
 /**
  * 끝전 정리 — 일정마다 정산 단위로 맞추며 쌓인 끝전을 모임 끝에 한 번 더 나눈다.
- * 목표 = 모임 총액(미배분 제외)을 같은 단위·방식으로 맞춘 금액. 목표와 지금 합계의 차이를 단위씩 나누는데,
- * 모자라면 정확한 금액(반올림 전)보다 가장 덜 낸 사람부터 +단위, 넘치면 가장 더 낸 사람부터 −단위 (같으면 멤버 순서).
- * 남는 끝전은 단위 미만뿐이고, 그 몫(과 미배분)은 총무 정산에서 총무가 떠안는다.
+ * 목표 = 모임 총액(미배분 제외)을 같은 단위·방식으로 맞춘 금액. 목표와 지금 합계의 차이 k 단위를
+ * 일정에 참여한 n명에게 고르게 나눈다: 모두 ⌊k/n⌋ 단위씩, 나머지 k mod n 단위만 1단위씩 더 —
+ * 모자라면 정확한 금액(반올림 전)보다 가장 덜 낸 사람부터, 넘치면 가장 더 낸 사람부터 (같으면 멤버 순서).
+ * 멤버 사이 차이는 최대 1단위. 남는 끝전은 단위 미만뿐이고, 그 몫(과 미배분)은 총무 정산에서 총무가 떠안는다.
  */
 function settleRemainder(
   meeting: Meeting,
@@ -165,23 +166,21 @@ function settleRemainder(
   const adjust: Record<string, number> = {}
   for (const m of meeting.members) adjust[m.id] = 0
   const cands = meeting.members.filter((m) => exact[m.id] !== undefined)
-  let steps = Math.round(diff / unit)
+  const steps = Math.round(diff / unit)
+  if (!steps || !cands.length) return adjust
+  const dir = Math.sign(steps)
+  const k = Math.abs(steps)
+  const base = Math.floor(k / cands.length)
+  for (const c of cands) adjust[c.id] = dir * base * unit + 0
   const EPS = 1e-7
   const rest = (id: string) => exact[id] - (totals[id] ?? 0) - adjust[id]
-  while (steps !== 0 && cands.length) {
-    const dir = Math.sign(steps)
-    let best = cands[0].id
-    let bestR = rest(best)
-    for (const c of cands) {
-      const r = rest(c.id)
-      if (dir > 0 ? r > bestR + EPS : r < bestR - EPS) {
-        best = c.id
-        bestR = r
-      }
-    }
-    adjust[best] += dir * unit
-    steps -= dir
-  }
+  const order = cands
+    .map((c, i) => ({ id: c.id, i, r: rest(c.id) }))
+    .sort((a, b) => {
+      const d = dir > 0 ? b.r - a.r : a.r - b.r
+      return Math.abs(d) > EPS ? d : a.i - b.i
+    })
+  for (const o of order.slice(0, k % cands.length)) adjust[o.id] += dir * unit
   return adjust
 }
 

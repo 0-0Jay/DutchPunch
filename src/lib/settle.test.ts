@@ -277,3 +277,55 @@ describe('끝전 정리 — 모임 끝에 한 번 더 나눈다', () => {
     expect(p.rows.a.paid - res.memberTotals.a).toBe(-p.rows.a.send)
   })
 })
+
+describe('끝전 정리는 고르게 돌아간다 (멤버 사이 차이 최대 1단위)', () => {
+  const seven = ['박현구', '조영진', '김대원', '이유림', '이훈희', '최재우', '천우현'].map((id) => member(id))
+  const sched = (i: number, amount: number) =>
+    schedule(`s${i}`, [item('국수', amount)], { datetime: `2026-11-2${i}T12:00` })
+  const spread = (o: Record<string, number>) => Math.max(...Object.values(o)) - Math.min(...Object.values(o))
+
+  it('사용자 사례: 7단위를 7명에게 → 모두 −100', () => {
+    // 1인 10,050 → 10,100 (일정마다 +350), 일정 2개 → +700
+    const res = settleMeeting(meeting(seven, [sched(0, 70350), sched(1, 70350)]))
+    expect(Object.values(res.adjust)).toEqual(Array(7).fill(-100))
+    expect(res.collected).toBe(140700)
+  })
+
+  it('k < n (음수): 3단위만 반올림 차이가 큰 순서(같으면 멤버 순서)로 −100', () => {
+    const res = settleMeeting(meeting(seven, [sched(0, 70350)]))
+    expect(res.adjust).toEqual({ 박현구: -100, 조영진: -100, 김대원: -100, 이유림: 0, 이훈희: 0, 최재우: 0, 천우현: 0 })
+  })
+
+  it('k < n (양수): 내림 방식 3단위 → 앞 3명 +100', () => {
+    const res = settleMeeting(meeting(seven, [sched(0, 70350)], { roundMode: 'floor' }))
+    expect(Object.values(res.adjust).filter((v) => v === 100)).toHaveLength(3)
+    expect(Object.values(res.adjust).filter((v) => v === 0)).toHaveLength(4)
+    expect(res.collected).toBe(70300)
+  })
+
+  it('k > n (양수): 20단위/7명 → 모두 +200, 6명만 +300', () => {
+    // 1인 10,099 → 내림 10,000, 일정 3개 → 목표 212,000 − 210,000 = +2,000
+    const res = settleMeeting(meeting(seven, [sched(0, 70693), sched(1, 70693), sched(2, 70693)], { roundMode: 'floor' }))
+    expect(Object.values(res.adjust).reduce((a, v) => a + v, 0)).toBe(2000)
+    expect(Object.values(res.adjust).filter((v) => v === 300)).toHaveLength(6)
+    expect(spread(res.adjust)).toBe(100)
+  })
+
+  it('k > n (음수): 올림 12단위/7명 → 모두 −100, 5명만 −200', () => {
+    // 1인 10,010 → 올림 10,100, 일정 2개 → 141,400 − 목표 140,200 = −1,200
+    const res = settleMeeting(meeting(seven, [sched(0, 70070), sched(1, 70070)], { roundMode: 'ceil' }))
+    expect(Object.values(res.adjust).reduce((a, v) => a + v, 0)).toBe(-1200)
+    expect(Object.values(res.adjust).filter((v) => v === -200)).toHaveLength(5)
+    expect(spread(res.adjust)).toBe(100)
+  })
+
+  it('반올림 차이가 다른 멤버가 섞여도 한 사람만 두 번 깎이지 않는다', () => {
+    const sober = seven.map((m, i) => (i === 1 ? { ...m, nonDrinker: true } : m))
+    const ss = [
+      schedule('a', [item('국수', 70350), item('소주', 6000, true)]),
+      schedule('b', [item('국수', 70350)], { datetime: '2026-11-29T12:00' }),
+    ]
+    const res = settleMeeting(meeting(sober, ss))
+    expect(spread(res.adjust)).toBeLessThanOrEqual(100)
+  })
+})
