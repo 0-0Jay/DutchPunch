@@ -21,20 +21,22 @@ const sdk = () => (window as W).Kakao
 const BUTTON_TITLE = '상세 내역 보기'
 
 /**
- * 카톡 공유 메시지 크기 — SDK(2.8.5) 모바일 공유 검사와 같은 기준으로 어림한다.
- * SDK 는 /v2/api/kakaolink/talk/template/default 로 템플릿을 보내 서버가 펼친 메시지(template_msg)를 받고,
- * {appkey, appver, linkver, extras:{KA: sdk/os/lang/device/origin/app_key}, template_json: template_msg} 를
- * JSON.stringify 한 길이가 10,000 을 넘으면 보내지 않고 오류 페이지로 넘긴다(카톡 4002).
- * 텍스트 템플릿을 펼치면 링크가 본문 링크(web·mobile)와 버튼 링크(web·mobile)로 네 번 들어간다.
- * 앱 정보·고정 키·KA 문자열 등 고정 부분은 확인할 수 없어 2,000자로 넉넉히 잡는다.
- * 크기 = 텍스트 JSON 길이 + 링크 길이 × 4 + 2,000 ≤ 10,000 → 200자 문구면 링크 1,900자 남짓부터 막힌다.
+ * 카톡 공유 메시지 크기 — SDK(2.8.5) 모바일 공유 검사와 같은 기준.
+ * SDK 는 /v2/api/kakaolink/talk/template/default 로 템플릿을 보내 서버가 펼친 메시지(template_msg·template_args)를 받고,
+ * {appkey, appver, linkver, extras:{KA}, template_json, template_args, template_id} 를 JSON.stringify 한 길이가
+ * 10,000 을 넘으면 보내지 않고 sharer 오류 페이지로 넘긴다(카톡 4002).
+ * 실측(2026-12-08, 텍스트 템플릿 + 버튼 1개): 링크는 template_msg 에 5번(DID, 본문 PC·모바일, 버튼 PC·모바일),
+ * template_args 에 4번(WEB_URL, MOBILE_WEB_URL, FIRST_BUTTON_WEB_URL, FIRST_BUTTON_MOBILE_WEB_URL) 모두 9번, 인코딩 없이 그대로.
+ * 문구는 3번(ME, 본문 T, ${TITLE}) JSON 문자열로. 나머지 고정 부분은 1,722자(KA 145자, PC 크롬) — 휴대폰은 KA 가 더 길어 2,000 으로 둔다.
+ * 링크 1,163자 · 문구 144자 모임은 실측 12,657자로 막혔다. 200자 문구면 링크 820자 남짓까지 공유된다.
  */
 export const KAKAO_SHARE_LIMIT = 10000
-const KAKAO_LINK_COPIES = 4
+const KAKAO_LINK_COPIES = 9
+const KAKAO_TEXT_COPIES = 3
 const KAKAO_FIXED = 2000
 
 export function kakaoShareSize(text: string, link: string): number {
-  return JSON.stringify(text).length + link.length * KAKAO_LINK_COPIES + KAKAO_FIXED
+  return link.length * KAKAO_LINK_COPIES + JSON.stringify(text).length * KAKAO_TEXT_COPIES + KAKAO_FIXED
 }
 
 /** 이 모임을 카톡으로 공유할 수 있는 크기인지 (링크는 카카오에 실제로 넘길 배포 주소 기준) */

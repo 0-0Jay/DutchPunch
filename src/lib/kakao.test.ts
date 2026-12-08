@@ -10,14 +10,14 @@ const linkOf = (len: number) => {
   return head + 'a'.repeat(Math.max(0, len - head.length))
 }
 
-// 7명 · 일정 12개 — 카톡 문구가 200자에 가깝게 차는 모임
+// 7명 · 일정 12개 — 카톡 문구가 200자에 가깝게 차는 모임 (가짜 이름)
 const meeting: Meeting = {
   id: 'm',
-  name: '3일 여행 제주도 우정여행',
+  name: '3일 여행 바닷가 모임',
   description: '',
   startDate: '2026-11-20',
   endDate: '2026-11-22',
-  members: ['김대원', '이유림', '이훈희', '최재우', '천우현', '조영진', '박현구'].map((n, i) => ({
+  members: ['가나다', '라마바', '사아자', '차카타', '파하가', '나다라', '마바사'].map((n, i) => ({
     id: `p${i}`,
     name: n,
     nonDrinker: false,
@@ -39,10 +39,18 @@ const meeting: Meeting = {
 }
 const result = settleMeeting(meeting)
 
-describe('카톡 공유 크기 (SDK 모바일 검사 기준)', () => {
-  it('텍스트 JSON + 링크 4번 + 고정 2,000 으로 잰다', () => {
+describe('카톡 공유 크기 (SDK 모바일 검사 실측 기준)', () => {
+  it('링크 9번 + 문구 JSON 3번 + 고정 2,000 으로 잰다', () => {
     const text = '가\n나'
-    expect(kakaoShareSize(text, 'x'.repeat(100))).toBe(JSON.stringify(text).length + 400 + 2000)
+    expect(kakaoShareSize(text, 'x'.repeat(100))).toBe(900 + JSON.stringify(text).length * 3 + 2000)
+  })
+
+  it('실패한 모임과 같은 모양(링크 1,163자 · 문구 144자)은 막힌다', () => {
+    const text = '가'.repeat(144)
+    // 실측 12,657자(고정 1,722) → 고정 2,000 으로 12,935
+    expect(kakaoShareSize(text, linkOf(1163))).toBe(1163 * 9 + 146 * 3 + 2000)
+    expect(kakaoShareSize(text, linkOf(1163))).toBeGreaterThan(KAKAO_SHARE_LIMIT)
+    expect(fitsKakaoShare(meeting, result, linkOf(1163))).toBe(false)
   })
 
   it('링크 길이 경계: 바로 아래는 공유되고 1자만 길어도 막힌다', () => {
@@ -52,20 +60,20 @@ describe('카톡 공유 크기 (SDK 모바일 검사 기준)', () => {
     while (kakaoShareSize(text, linkOf(len + 1)) <= KAKAO_SHARE_LIMIT) len++
     expect(fitsKakaoShare(meeting, result, linkOf(len))).toBe(true)
     expect(fitsKakaoShare(meeting, result, linkOf(len + 1))).toBe(false)
-    // 200자 가까운 문구면 링크 1,900자 남짓부터 막힌다
-    expect(len).toBeGreaterThan(1800)
-    expect(len).toBeLessThan(2000)
+    // 200자 가까운 문구면 링크 820자 남짓까지
+    expect(len).toBeGreaterThan(780)
+    expect(len).toBeLessThan(860)
   })
 
-  it('짧은 모임 링크는 공유되고, 2,000자 넘는 링크는 막힌다', () => {
+  it('짧은 모임 링크는 공유되고, 긴 링크는 막힌다', () => {
     expect(fitsKakaoShare(meeting, result, linkOf(300))).toBe(true)
-    expect(fitsKakaoShare(meeting, result, linkOf(1500))).toBe(true)
+    expect(fitsKakaoShare(meeting, result, linkOf(600))).toBe(true)
+    expect(fitsKakaoShare(meeting, result, linkOf(900))).toBe(false)
     expect(fitsKakaoShare(meeting, result, linkOf(2000))).toBe(false)
-    expect(fitsKakaoShare(meeting, result, linkOf(2200))).toBe(false)
   })
 
   it('로컬 주소 링크는 배포 주소로 바꿔서 잰다', () => {
-    const tail = '#/v/z' + 'a'.repeat(1890)
+    const tail = '#/v/z' + 'a'.repeat(780)
     expect(fitsKakaoShare(meeting, result, 'http://192.168.0.238:5173/' + tail)).toBe(
       fitsKakaoShare(meeting, result, PUB + tail),
     )
