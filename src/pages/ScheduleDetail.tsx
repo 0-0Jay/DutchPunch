@@ -139,8 +139,8 @@ export default function ScheduleDetail() {
             const payerId = itemPayment(schedule, it.id)?.memberId
             const payer = meeting.members.find((m) => m.id === payerId) ?? treasurer
             return (
-              <li key={it.id} className="card item-row">
-                <button className="ir-main" onClick={() => setItemForm({ item: it })}>
+              <li key={it.id} className="card item-row" onClick={() => setItemForm({ item: it })}>
+                <button className="ir-main">
                   <span className="ir-name">{it.name}</span>
                   <span className={`ir-amt${it.amount < 0 ? ' neg' : ''}`}>{won(it.amount)}</span>
                 </button>
@@ -148,7 +148,10 @@ export default function ScheduleDetail() {
                   <button
                     className={`chip ${it.isAlcohol ? 'alc on' : ''}`}
                     aria-pressed={it.isAlcohol}
-                    onClick={() => actions.updateItem(mid, sid, it.id, { isAlcohol: !it.isAlcohol })}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      actions.updateItem(mid, sid, it.id, { isAlcohol: !it.isAlcohol })
+                    }}
                   >
                     {it.isAlcohol ? '주류' : '일반'}
                   </button>
